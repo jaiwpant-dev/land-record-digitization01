@@ -62,3 +62,97 @@ tbody tr:hover{background:#f2f8fc}
 .bar i{transition:width .6s ease}
 .nav-link{transition:background .15s,color .15s,padding-left .15s}
 .nav-link:hover{padding-left:17px}
+
+/* ============================================================
+   Premium design layer (visual only — no logic changes)
+   Palette: deep ink navy, royal blue, teal accent, warm amber
+   highlights, soft layered shadows, generous radius.
+   ============================================================ */
+:root{
+  --ink:#0a1f33; --royal:#155e9c; --royal-2:#1b7fb8; --teal:#14b8a6;
+  --amber:#f59e0b; --bg:#eef3f8; --line:#dde7f0; --muted:#5f7488;
+  --shadow-sm:0 1px 2px rgba(10,31,51,.05),0 4px 14px rgba(10,31,51,.05);
+  --shadow-md:0 2px 6px rgba(10,31,51,.06),0 14px 34px rgba(10,31,51,.10);
+  --shadow-lg:0 24px 60px rgba(10,31,51,.22);
+}
+body{background:
+  radial-gradient(900px 420px at 85% -5%,rgba(20,184,166,.10),transparent 60%),
+  radial-gradient(800px 400px at -10% 0%,rgba(27,127,184,.10),transparent 55%),
+  var(--bg);color:var(--ink)}
+/* Header */
+header{background:rgba(255,255,255,.86);backdrop-filter:blur(14px) saturate(1.4);
+  border-bottom:1px solid rgba(221,231,240,.8);box-shadow:0 6px 24px rgba(10,31,51,.05)}
+.mark{background:linear-gradient(135deg,#0b2742,#155e9c 60%,#14b8a6);box-shadow:0 8px 18px rgba(21,94,156,.35)}
+.brand b{letter-spacing:-.01em}
+/* Sidebar */
+aside{background:
+  radial-gradient(420px 300px at 0% 0%,rgba(20,184,166,.22),transparent 60%),
+  linear-gradient(180deg,#081c30 0%,#0b2742 55%,#0d3355 100%);
+  box-shadow:8px 0 32px rgba(10,31,51,.18)}
+aside .nav-link{border-radius:11px;font-weight:600;letter-spacing:.01em}
+aside .nav-link.active{background:linear-gradient(90deg,#155e9c,#1b7fb8 65%,#14b8a6);
+  box-shadow:0 10px 22px rgba(20,140,170,.38)}
+/* Headings */
+.page-title h1{font-size:32px;letter-spacing:-.02em;color:var(--ink)}
+.page-title p{color:var(--muted)}
+.crumb{color:#1b7fb8}
+/* Cards & metrics */
+.metric,.card{border:1px solid rgba(221,231,240,.9);border-radius:18px;box-shadow:var(--shadow-sm)}
+.metric{position:relative;overflow:hidden;padding:24px}
+.metric:before{content:'';position:absolute;inset:0 0 auto;height:4px;
+  background:linear-gradient(90deg,var(--royal),var(--teal))}
+.metric:nth-child(2):before{background:linear-gradient(90deg,#128563,#14b8a6)}
+.metric:nth-child(3):before{background:linear-gradient(90deg,#f59e0b,#f97316)}
+.metric:nth-child(4):before{background:linear-gradient(90deg,#c34255,#e11d48)}
+.metric:nth-child(5):before{background:linear-gradient(90deg,#7c3aed,#155e9c)}
+.metric:nth-child(6):before{background:linear-gradient(90deg,#f97316,#f59e0b)}
+.metric:nth-child(7):before{background:linear-gradient(90deg,#14b8a6,#155e9c)}
+.metric:hover,.card:hover{box-shadow:var(--shadow-md)}
+.metric b{color:var(--ink);letter-spacing:-.02em}
+.metric p{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700;color:var(--muted)}
+.card h2{letter-spacing:-.01em}
+/* Buttons */
+button{border-radius:11px}
+.primary{background:linear-gradient(135deg,var(--royal),var(--royal-2) 60%,#1593a8);
+  box-shadow:0 10px 22px rgba(21,94,156,.32)}
+.primary:hover{box-shadow:0 14px 28px rgba(21,94,156,.38)}
+button:not(.primary){background:#fff;border:1px solid var(--line);color:#33506b;box-shadow:var(--shadow-sm)}
+button:disabled{opacity:.55;box-shadow:none}
+/* Tables */
+.table{border-radius:18px}
+.table th{background:#f4f8fb;color:#48657f;text-transform:uppercase;letter-spacing:.07em}
+.table td{border-bottom:1px solid #edf2f7}
+tbody tr:hover{background:linear-gradient(90deg,rgba(27,127,184,.06),rgba(20,184,166,.05))}
+/* Status badges */
+.status{border:1px solid transparent}
+.verified{background:#e6f7f0;color:#0d7a55;border-color:#bfe9d6}
+.warning{background:#fff4e0;color:#9a6206;border-color:#f5dcb0}
+.error{background:#fdecef;color:#b4233a;border-color:#f6c6cf}
+/* Inputs */
+input,select,textarea{background:#fbfdff;border:1px solid #d7e3ee}
+input:focus,select:focus,textarea:focus{background:#fff}
+/* Dropzone */
+.dropzone{border:2px dashed #a9c6dc;border-radius:18px;background:linear-gradient(180deg,#fbfdff,#f2f8fc)}
+.dropzone:hover,.dropzone.dragover{border-color:var(--teal);background:linear-gradient(180deg,#f2fbf9,#eaf6fb);
+  box-shadow:0 14px 30px rgba(20,184,166,.15)}
+/* Bars */
+.bar{background:#e8eff5;border-radius:999px;height:10px}
+.bar i{background:linear-gradient(90deg,var(--royal),var(--teal));border-radius:999px}
+/* Landing */
+.login-page{background:
+  radial-gradient(1000px 560px at 12% 8%,rgba(20,184,166,.35),transparent 55%),
+  radial-gradient(900px 520px at 92% 92%,rgba(245,158,11,.20),transparent 50%),
+  linear-gradient(125deg,#071a2c 0%,#0b2c49 48%,#0f4a63 100%)}
+.login-copy h1{font-size:52px;letter-spacing:-.025em;line-height:1.08}
+.login-copy h1 em{background:linear-gradient(90deg,#5eead4,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-copy>p{font-size:17px;line-height:1.65}
+.trust span{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);
+  border-radius:999px;padding:9px 14px;backdrop-filter:blur(6px)}
+.login-panel{border-radius:24px;box-shadow:var(--shadow-lg);padding:42px}
+.product-logo{background:linear-gradient(135deg,#0b2742,#155e9c 60%,#14b8a6);box-shadow:0 12px 24px rgba(21,94,156,.35)}
+/* Toast & misc */
+.toast{background:linear-gradient(135deg,#0b2742,#155e9c);box-shadow:var(--shadow-md);border-radius:12px}
+.raw-text{border:1px solid var(--line)}
+.doc-preview{border-radius:14px;box-shadow:var(--shadow-sm)}
+#map{box-shadow:var(--shadow-sm);border:1px solid var(--line)}
+@media(max-width:700px){.login-copy h1{font-size:38px}.page-title h1{font-size:26px}.login-panel{padding:30px}}
