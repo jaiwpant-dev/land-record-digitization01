@@ -105,14 +105,15 @@
       `<section class="grid"><article class="card">
         <label>Document language
           <select id="language">
+            <option value="auto">Auto-detect</option>
             <option value="eng">English</option>
             <option value="hin">Hindi</option>
             <option value="ben">Bengali</option>
           </select></label>
         <div id="dropzone" class="dropzone">
           <p><b>Document yahan drop karo</b> ya click karke chuno</p>
-          <p>JPG / JPEG / PNG · max 20 MiB · PDF support Phase 2 mein</p>
-          <input id="file" type="file" accept=".jpg,.jpeg,.png" hidden>
+          <p>JPG / JPEG / PNG / PDF · max 20 MiB · PDF max 20 pages</p>
+          <input id="file" type="file" accept=".jpg,.jpeg,.png,.pdf" hidden>
         </div>
         <p id="fileInfo"></p>
         <button class="primary wide" id="processBtn" disabled>Digitize document</button>
@@ -147,7 +148,10 @@
         ['Tehsil', r.tehsil], ['Village', r.village], ['Khata No', r.khata_number],
         ['Khasra No', r.khasra_number],
         ['Area', r.area != null ? `${r.area} ${r.area_unit || ''}` : null],
-        ['Land type', r.land_type], ['Language', r.language],
+        ['Land type', r.land_type], ['Survey No', r.normalized_data?.survey_number],
+        ['Mutation No', r.normalized_data?.mutation_number],
+        ['Registration No', r.normalized_data?.registration_number],
+        ['Language', r.language],
         ['Overall confidence', r.overall_confidence != null ? r.overall_confidence + '%' : null],
         ['Uploaded', fmtDate(r.created_at)],
       ];
@@ -156,7 +160,7 @@
           `<button class="primary" onclick="go('validation.html')">Review queue</button>`) +
         `<section class="grid">
           <article class="card"><h2>Original document</h2>
-            ${r.document_url ? `<img class="doc-preview" src="${esc(API() + r.document_url)}" alt="Uploaded land record">` : '<p>Document stored nahi hai.</p>'}
+            ${r.document_url ? (r.document_url.endsWith('.pdf') ? `<p><a href="${esc(API() + r.document_url)}" target="_blank">Original PDF kholo</a></p>` : `<img class="doc-preview" src="${esc(API() + r.document_url)}" alt="Uploaded land record">`) : '<p>Document stored nahi hai.</p>'}
           </article>
           <article class="card"><h2>Extracted fields</h2>
             <div class="field-grid">${fields.map(([label, value]) =>
@@ -326,8 +330,8 @@
     const pick = (file) => {
       const error = document.getElementById('uploadError');
       if (!file) return;
-      if (!['image/jpeg', 'image/png'].includes(file.type)) {
-        error.textContent = 'Sirf JPG/JPEG/PNG chalega. PDF support Phase 2 mein aayega.';
+      if (!['image/jpeg', 'image/png', 'application/pdf'].includes(file.type)) {
+        error.textContent = 'Sirf JPG/JPEG/PNG/PDF chalega.';
         return;
       }
       error.textContent = '';

@@ -89,7 +89,7 @@ class ApiTests(unittest.TestCase):
 
     def test_unsupported_file_type_is_rejected_before_pipeline_processing(self) -> None:
         with patch("api.services.record_processing_service.process_land_record_document") as pipeline:
-            response = self.post(b"%PDF-1.7", "record.pdf")
+            response = self.post(b"GIF89a", "record.gif")
         self.assertEqual(response.status_code, 400)
         pipeline.assert_not_called()
 

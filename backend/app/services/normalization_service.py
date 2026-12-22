@@ -25,6 +25,12 @@ FIELD_ALIASES = {
     "area": "area",
     "Land Type": "land_type",
     "land_type": "land_type",
+    "Survey No": "survey_number",
+    "survey_number": "survey_number",
+    "Mutation No": "mutation_number",
+    "mutation_number": "mutation_number",
+    "Registration No": "registration_number",
+    "registration_number": "registration_number",
 }
 
 # Accept only documented, formatting-equivalent input-key variants. This is
@@ -38,9 +44,13 @@ _FIELD_KEY_VARIANTS = {
     "khasra no": "khasra_number", "khasra no.": "khasra_number",
     "khasra number": "khasra_number", "khasra_number": "khasra_number",
     "area": "area", "land type": "land_type", "land_type": "land_type",
+    "survey no": "survey_number", "survey number": "survey_number", "survey_number": "survey_number",
+    "mutation no": "mutation_number", "mutation number": "mutation_number", "mutation_number": "mutation_number",
+    "registration no": "registration_number", "registration number": "registration_number",
+    "registration_number": "registration_number",
 }
 
-FIELD_NAMES = (
+CORE_FIELD_NAMES = (
     "owner_name",
     "father_name",
     "district",
@@ -51,18 +61,79 @@ FIELD_NAMES = (
     "area",
     "land_type",
 )
+FIELD_NAMES = (
+    "owner_name",
+    "father_name",
+    "district",
+    "tehsil",
+    "village",
+    "khata_number",
+    "khasra_number",
+    "area",
+    "land_type",
+    "survey_number",
+    "mutation_number",
+    "registration_number",
+)
 
 AREA_UNITS = {
     "ha": "hectare",
     "hectare": "hectare",
     "hectares": "hectare",
+    "हेक्टेयर": "hectare",
+    "হেক্টর": "hectare",
     "acre": "acre",
     "acres": "acre",
+    "एकड़": "acre",
+    "একর": "acre",
     "sqm": "square_meter",
     "sq m": "square_meter",
     "square meter": "square_meter",
     "square meters": "square_meter",
+    "वर्ग मीटर": "square_meter",
+    # Regional units used across Indian land records.
+    "bigha": "bigha",
+    "बीघा": "bigha",
+    "বিঘা": "bigha",
+    "katha": "katha",
+    "कट्ठा": "katha",
+    "কাঠা": "katha",
+    "guntha": "guntha",
+    "गुंठा": "guntha",
+    "kanal": "kanal",
+    "कनाल": "kanal",
+    "marla": "marla",
+    "मरला": "marla",
+    "cent": "cent",
+    "cents": "cent",
+    "decimal": "decimal",
+    "डिसमिल": "decimal",
+    "শতক": "decimal",
 }
+
+# Approximate hectare equivalents for units with a standard definition.
+# Bigha/katha vary by state (UP vs Bengal differ ~2x), so no conversion is
+# invented for them; the original unit is preserved for officer review.
+HECTARE_EQUIVALENTS = {
+    "hectare": 1.0,
+    "acre": 0.404686,
+    "square_meter": 0.0001,
+    "guntha": 0.010117,
+    "kanal": 0.050586,
+    "marla": 0.002529,
+    "cent": 0.004047,
+    "decimal": 0.004047,
+}
+
+# Devanagari and Bengali digits appear in real records; normalize them to
+# ASCII for identifiers/numbers while originals stay in original_values.
+_DIGIT_TRANSLATION = str.maketrans(
+    "०१२३४५६७८९০১২৩৪৫৬৭৮৯", "01234567890123456789"
+)
+
+
+def _ascii_digits(value: str) -> str:
+    return value.translate(_DIGIT_TRANSLATION)
 
 
 def _clean_text(value: Any) -> str | None:
@@ -78,7 +149,7 @@ def _normalize_identifier(value: Any) -> str | None:
     cleaned = _clean_text(value)
     if cleaned is None:
         return None
-    return re.sub(r"\s*([/-])\s*", r"\1", cleaned).upper()
+    return re.sub(r"\s*([/-])\s*", r"\1", _ascii_digits(cleaned)).upper()
 
 
 def _normalize_area(value: Any) -> tuple[dict[str, str | None] | None, bool]:
@@ -87,7 +158,7 @@ def _normalize_area(value: Any) -> tuple[dict[str, str | None] | None, bool]:
         return None, False
 
     match = re.fullmatch(
-        r"(?P<number>\d+(?:\.\d+|,\d{1,2})?)\s*(?P<unit>[A-Za-z. ]+)", cleaned
+        r"(?P<number>\d+(?:\.\d+|,\d{1,2})?)\s*(?P<unit>[^\d]+)", _ascii_digits(cleaned)
     )
     if not match:
         return {"value": None, "unit": None}, False
@@ -98,7 +169,11 @@ def _normalize_area(value: Any) -> tuple[dict[str, str | None] | None, bool]:
         return {"value": None, "unit": None}, False
 
     number = match.group("number").replace(",", ".")
-    return {"value": number, "unit": unit}, True
+    result: dict[str, str | None] = {"value": number, "unit": unit}
+    factor = HECTARE_EQUIVALENTS.get(unit)
+    if factor is not None:
+        result["hectares_approx"] = str(round(float(number) * factor, 6))
+    return result, True
 
 
 def _canonical_field_name(key: Any) -> str | None:
@@ -124,8 +199,14 @@ def normalize_land_record(data: Mapping[str, Any]) -> dict[str, Any]:
         source_values[field_name] = value
         supplied_fields.add(field_name)
 
-    text_fields = ("owner_name", "father_name", "district", "tehsil", "village", "land_type")
-    normalized_text = {field: _clean_text(source_values[field]) for field in text_fields}
+    text_fields = ("owner_name", "father_name", "district", "tehsil", "village", "land_type",
+                   "survey_number", "mutation_number", "registration_number")
+    normalized_text = {
+        field: (_normalize_identifier(source_values[field])
+                if field in {"survey_number", "mutation_number", "registration_number"}
+                else _clean_text(source_values[field]))
+        for field in text_fields
+    }
     normalized_khata = _normalize_identifier(source_values["khata_number"])
     normalized_khasra = _normalize_identifier(source_values["khasra_number"])
     normalized_area, area_normalized = _normalize_area(source_values["area"])

@@ -4,7 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.services.normalization_service import FIELD_NAMES
+from app.services.normalization_service import CORE_FIELD_NAMES, FIELD_NAMES
 
 
 HIGH_CONFIDENCE_THRESHOLD = 85.0
@@ -92,10 +92,16 @@ def _overall_confidence(fields: Mapping[str, Mapping[str, Any]]) -> dict[str, An
     a set of strong fields from making a partial or invalid record look highly
     reliable.
     """
-    unavailable_fields = [
-        field for field in FIELD_NAMES if fields[field]["final_confidence"] is None
+    # Optional fields (survey/mutation/registration) only count when present;
+    # their absence must not make overall confidence unavailable.
+    scored_fields = [
+        field for field in FIELD_NAMES
+        if field in CORE_FIELD_NAMES or fields[field]["final_confidence"] is not None
     ]
-    included_fields = [field for field in FIELD_NAMES if field not in unavailable_fields]
+    unavailable_fields = [
+        field for field in scored_fields if fields[field]["final_confidence"] is None
+    ]
+    included_fields = [field for field in scored_fields if field not in unavailable_fields]
     invalid_fields = [
         field for field in included_fields if fields[field]["validation_status"] == "invalid"
     ]
@@ -110,13 +116,13 @@ def _overall_confidence(fields: Mapping[str, Mapping[str, Any]]) -> dict[str, An
             "weakest_field_cap": None,
         }
 
-    mean = sum(float(fields[field]["final_confidence"]) for field in FIELD_NAMES) / len(FIELD_NAMES)
+    mean = sum(float(fields[field]["final_confidence"]) for field in scored_fields) / len(scored_fields)
     invalid_cap = (
         min(float(fields[field]["final_confidence"]) for field in invalid_fields)
         if invalid_fields
         else None
     )
-    weakest_field_cap = min(float(fields[field]["final_confidence"]) for field in FIELD_NAMES)
+    weakest_field_cap = min(float(fields[field]["final_confidence"]) for field in scored_fields)
     confidence = min(mean, weakest_field_cap)
     confidence = max(0.0, min(100.0, confidence))
     return {

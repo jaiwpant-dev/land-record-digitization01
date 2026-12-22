@@ -50,7 +50,7 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
         from api.services.record_processing_service import document_storage_dir
 
         # Only our generated names (<uuid>.<ext>) are servable; no traversal.
-        if Path(filename).name != filename or Path(filename).suffix.casefold() not in {".png", ".jpg", ".jpeg"}:
+        if Path(filename).name != filename or Path(filename).suffix.casefold() not in {".png", ".jpg", ".jpeg", ".pdf"}:
             raise HTTPException(status_code=404, detail="Document not found")
         path = document_storage_dir() / filename
         if not path.is_file():

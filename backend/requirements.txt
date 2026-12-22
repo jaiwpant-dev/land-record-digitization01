@@ -6,3 +6,4 @@ python-multipart==0.0.37
 httpx==0.29.0
 Pillow==13.0.0
 pytesseract==0.3.13
+PyMuPDF==2.3

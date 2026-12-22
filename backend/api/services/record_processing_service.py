@@ -22,7 +22,7 @@ from api.schemas.records import LandRecordCreate
 from api.services.land_record_service import LandRecordService
 from app.services.document_ingestion_service import MAX_DOCUMENT_SIZE_BYTES, SUPPORTED_FORMATS
 from app.services.ocr_pipeline_service import process_land_record_document
-from app.services.ocr_service import SUPPORTED_OCR_LANGUAGES
+from app.services.ocr_service import AUTO_LANGUAGE, SUPPORTED_OCR_LANGUAGES
 
 
 def document_storage_dir() -> Path:
@@ -45,17 +45,17 @@ class RecordProcessingService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A document filename is required")
 
         language = language.casefold()
-        if language not in SUPPORTED_OCR_LANGUAGES:
+        if language != AUTO_LANGUAGE and language not in SUPPORTED_OCR_LANGUAGES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported OCR language. Supported languages: {', '.join(sorted(SUPPORTED_OCR_LANGUAGES))}",
+                detail=f"Unsupported OCR language. Supported languages: {', '.join(sorted(SUPPORTED_OCR_LANGUAGES))}, auto",
             )
 
         suffix = Path(document.filename).suffix.casefold()
         if suffix not in SUPPORTED_FORMATS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Unsupported document format. Supported formats: JPG, JPEG, PNG",
+                detail="Unsupported document format. Supported formats: JPG, JPEG, PNG, PDF",
             )
 
         content = bytearray()
@@ -84,8 +84,10 @@ class RecordProcessingService:
         public_result["document_url"] = document_url
         public_result["document_id"] = document_id
 
+        effective_language = result.get("detected_language") or language
         record_data = self._to_land_record(
-            result, document_id=document_id, document_url=document_url, language=language
+            result, document_id=document_id, document_url=document_url,
+            language=effective_language,
         )
         try:
             record = await self._record_service.create(record_data)

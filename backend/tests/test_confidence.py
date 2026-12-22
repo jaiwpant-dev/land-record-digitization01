@@ -162,7 +162,7 @@ class ConfidenceTests(unittest.TestCase):
         self.assertEqual(result["fields"]["land_type"]["confidence_level"], "low")
         self.assertEqual(result["overall_confidence"], 35.0)
 
-    def test_ambiguous_extraction_has_no_confidence_result(self) -> None:
+    def test_ambiguous_field_is_missing_but_record_survives(self) -> None:
         text = "\n".join(
             [
                 "Owner Name:", "Rahul Kumar", "Unexpected second owner", "Father Name:", "Ramesh Kumar",
@@ -173,9 +173,9 @@ class ConfidenceTests(unittest.TestCase):
         )
         result = process_raw_ocr_text(text, full_record_words())
 
-        self.assertEqual(result["status"], "failed")
-        self.assertEqual(result["errors"][0]["stage"], "extraction")
-        self.assertIsNone(result["confidence"])
+        self.assertEqual(result["status"], "needs_review")
+        self.assertIn("Owner Name", result["missing_fields"])
+        self.assertIsNotNone(result["confidence"])
 
     def test_empty_ocr_output_stays_a_pipeline_failure(self) -> None:
         result = process_raw_ocr_text("")

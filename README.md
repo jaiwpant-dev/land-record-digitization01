@@ -33,11 +33,21 @@ document ingestion → CV preprocessing → Tesseract OCR (text + word confidenc
 → field extraction → normalization → validation → field confidence
 ```
 
-- Ingestion accepts JPG/JPEG/PNG up to 20 MiB and verifies the file
-  signature matches the extension. **PDF is not supported yet** (Phase 2).
-- Extraction currently expects nine labelled fields (Owner Name, Father
-  Name, District, Tehsil, Village, Khata No, Khasra No, Area, Land Type).
-  Hindi/Bengali *values* work; Hindi/Bengali *labels* do not yet (Phase 2).
+- Ingestion accepts JPG/JPEG/PNG/PDF up to 20 MiB (PDF max 20 pages,
+  images max 50 megapixels) and verifies the file signature matches the
+  extension. PDFs are rendered page by page; the best-scoring page becomes
+  the record and all pages' raw text is retained.
+- Extraction is partial-friendly: nine core fields (Owner Name, Father
+  Name, District, Tehsil, Village, Khata No, Khasra No, Area, Land Type)
+  plus optional Survey/Mutation/Registration numbers, with English, Hindi,
+  and Bengali label aliases. Missing fields route the record to review
+  with the extracted fields intact instead of failing the document.
+- Regional area units (bigha, katha, guntha, kanal, marla, cent, decimal)
+  are accepted; standard units also get an approximate hectare equivalent
+  (bigha/katha vary by state, so no conversion is invented for them).
+  Plain khata numbers and Devanagari/Bengali digits are normalized.
+- Language can be `eng`, `hin`, `ben`, or `auto` (tries each, keeps the
+  best extraction). OCR runs in a single Tesseract pass.
 - Original values and raw OCR text are preserved; nothing is silently
   repaired. Invalid data comes back as a structured `needs_review` /
   `failed` result with the stage that failed.
@@ -77,7 +87,7 @@ Frontend is static: serve `frontend/` with any static server, e.g.
 | Endpoint | What it does |
 |---|---|
 | `GET /health` | Liveness check |
-| `POST /api/v1/records/process` | Upload a document (`document` file + optional `language`: `eng`/`hin`/`ben`), run OCR, persist the record. Returns `{pipeline, record, persistence_error}` |
+| `POST /api/v1/records/process` | Upload a document (`document` file + optional `language`: `eng`/`hin`/`ben`/`auto`), run OCR, persist the record. Returns `{pipeline, record, persistence_error}` |
 | `POST /api/v1/records` | Create a record directly |
 | `GET /api/v1/records` | List records (`limit`, `offset`) |
 | `GET /api/v1/records/{id}` | Get one record |
