@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from api.auth import Viewer
 from api.routes.health import router as health_router
@@ -44,6 +44,34 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
     @app.get("/api/v1/stats", summary="Real dashboard statistics")
     async def record_stats(actor: Viewer):
         return await app.state.land_record_service.stats()
+
+    @app.get("/api/v1/export", summary="Export all records as CSV or JSON")
+    async def export_records(actor: Viewer, format: str = "json"):
+        """Server-side export for LRMS/DILRMP-style downstream integration."""
+        records = await app.state.land_record_service.list(limit=100, offset=0)
+        rows = [record.model_dump(mode="json") for record in records]
+        if format == "csv":
+            import csv
+            import io
+
+            columns = [
+                "id", "owner_name", "father_name", "district", "tehsil", "village",
+                "khata_number", "khasra_number", "area", "area_unit", "land_type",
+                "latitude", "longitude", "status", "overall_confidence",
+                "language", "duplicate_of", "reviewed_by", "created_at",
+            ]
+            buffer = io.StringIO()
+            writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+            return PlainTextResponse(
+                buffer.getvalue(), media_type="text/csv",
+                headers={"Content-Disposition": "attachment; filename=land-records.csv"},
+            )
+        return JSONResponse(
+            {"records": rows},
+            headers={"Content-Disposition": "attachment; filename=land-records.json"},
+        )
 
     @app.get("/api/v1/documents/{filename}", include_in_schema=False)
     async def serve_document(filename: str, actor: Viewer) -> FileResponse:

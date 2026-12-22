@@ -57,6 +57,7 @@ class LandRecordService:
     REVIEWABLE_FIELDS = {
         "owner_name", "father_name", "district", "tehsil", "village",
         "khata_number", "khasra_number", "area", "area_unit", "land_type",
+        "latitude", "longitude",
     }
 
     async def review(self, record_id: str, review: ReviewRequest, actor: str) -> LandRecordRead:
@@ -101,9 +102,16 @@ class LandRecordService:
             float(row["overall_confidence"]) for row in rows
             if row.get("overall_confidence") is not None
         ]
+        def bucket(value: float) -> str:
+            return "90-100" if value >= 90 else "60-89" if value >= 60 else "below-60"
+
         return StatsResponse(
             total_records=len(rows),
             by_status=dict(Counter(row.get("status") or "unknown" for row in rows)),
             by_language=dict(Counter(row.get("language") or "unknown" for row in rows)),
+            by_district=dict(Counter(row.get("district") or "unknown" for row in rows)),
+            confidence_buckets=dict(Counter(bucket(c) for c in confidences)),
+            duplicates_flagged=sum(1 for row in rows if row.get("duplicate_of")),
+            reviewed_records=sum(1 for row in rows if row.get("reviewed_by")),
             average_confidence=round(sum(confidences) / len(confidences), 2) if confidences else None,
         )

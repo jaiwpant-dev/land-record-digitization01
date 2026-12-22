@@ -95,6 +95,8 @@
         ['Needs review', by.needs_review || 0],
         ['Failed', by.failed || 0],
         ['Avg confidence', stats?.average_confidence != null ? stats.average_confidence + '%' : '—'],
+        ['Duplicates flagged', stats?.duplicates_flagged ?? 0],
+        ['Officer reviewed', stats?.reviewed_records ?? 0],
       ];
       return title('Land Record Dashboard', 'Asli numbers, seedha backend se.',
           `<button class="primary" onclick="go('upload.html')">Upload record</button>`) +
@@ -177,7 +179,7 @@
         </section>
         <article class="card"><h2>Officer review</h2>
           <p>Fields correct karke approve karo, ya record reject karo. Har action audit trail mein save hota hai.</p>
-          <div class="field-grid">${[['owner_name','Owner'],['father_name','Father'],['district','District'],['tehsil','Tehsil'],['village','Village'],['khata_number','Khata No'],['khasra_number','Khasra No'],['land_type','Land type']].map(([field, label]) =>
+          <div class="field-grid">${[['owner_name','Owner'],['father_name','Father'],['district','District'],['tehsil','Tehsil'],['village','Village'],['khata_number','Khata No'],['khasra_number','Khasra No'],['land_type','Land type'],['latitude','Latitude'],['longitude','Longitude']].map(([field, label]) =>
             `<label>${label}<input id="review-${field}" value="${esc(r[field] ?? '')}"></label>`).join('')}</div>
           <button class="primary" onclick="submitReview('approve')">Correct &amp; Approve</button>
           <button onclick="submitReview('reject')">Reject</button>
@@ -227,12 +229,19 @@
     async analytics() {
       const { body: stats } = await api('/api/v1/stats');
       if (!stats) return title('Analytics', '') + errorCard('Stats API se jawab nahi aaya.');
-      const rows = (obj) => Object.entries(obj || {})
-        .map(([key, value]) => `<p><b>${esc(key)}</b>: ${esc(value)}</p>`).join('') || '<p>—</p>';
+      const rows = (obj) => {
+        const entries = Object.entries(obj || {});
+        const max = Math.max(1, ...entries.map(([, v]) => v));
+        return entries.map(([key, value]) =>
+          `<div class="bar-row"><span>${esc(key)}</span><div class="bar"><i style="width:${Math.round(value / max * 100)}%"></i></div><b>${esc(value)}</b></div>`
+        ).join('') || '<p>—</p>';
+      };
       return title('Analytics', 'Asli database se gine gaye numbers.') +
         `<section class="grid">
           <article class="card"><h2>By status</h2>${rows(stats.by_status)}</article>
           <article class="card"><h2>By language</h2>${rows(stats.by_language)}</article>
+          <article class="card"><h2>By district</h2>${rows(stats.by_district)}</article>
+          <article class="card"><h2>Confidence distribution</h2>${rows(stats.confidence_buckets)}</article>
           <article class="card"><h2>Average confidence</h2><p><b>${stats.average_confidence != null ? esc(stats.average_confidence) + '%' : '—'}</b></p>
           <p>Total records: ${esc(stats.total_records)}</p></article>
         </section>`;
@@ -244,13 +253,19 @@
       return title('Reports', 'Current records ka export — asli data, koi demo report nahi.') +
         `<article class="card"><p>${records.length} record(s) export ke liye ready hain.</p>
           <button class="primary" onclick="exportRecords('json')">Download JSON</button>
-          <button onclick="exportRecords('csv')">Download CSV</button></article>`;
+          <button onclick="exportRecords('csv')">Download CSV</button>
+          <p>Server-side export (LRMS/DILRMP integration ke liye): <code>GET /api/v1/export?format=csv</code> ya <code>format=json</code></p></article>`;
     },
 
-    map() {
-      return title('Land Map', 'GIS map Phase 4 mein aayega.') +
-        emptyCard('Map abhi connected nahi hai',
-          'Records mein abhi coordinates store nahi hote, isliye fake pin dikhane ke bajaye map khaali rakha hai.');
+    async map() {
+      const records = await fetchRecords(100);
+      const located = records.filter((r) => r.latitude != null && r.longitude != null);
+      window.__located = located;
+      return title('Land Map', 'Coordinates wale records OpenStreetMap par. Coordinates officer review mein set hote hain.') +
+        `<article class="card"><p>${located.length} of ${records.length} record(s) ke coordinates hain.</p>
+          <div id="map" style="height:480px;border-radius:12px;z-index:0"></div>
+          ${located.length ? '' : '<p>Abhi kisi record ke coordinates nahi hain — record detail page par review mein latitude/longitude bharo.</p>'}
+        </article>`;
     },
 
     users() {
@@ -341,9 +356,9 @@
     const record = window.__record;
     if (!record) return;
     const corrections = {};
-    for (const field of ['owner_name','father_name','district','tehsil','village','khata_number','khasra_number','land_type']) {
+    for (const field of ['owner_name','father_name','district','tehsil','village','khata_number','khasra_number','land_type','latitude','longitude']) {
       const value = document.getElementById('review-' + field).value.trim();
-      if (value !== String(record[field] ?? '')) corrections[field] = value;
+      if (value !== String(record[field] ?? '')) corrections[field] = ['latitude','longitude'].includes(field) ? Number(value) : value;
     }
     const { status, body } = await api(`/api/v1/records/${record.id}/review`, {
       method: 'POST',
@@ -441,6 +456,33 @@
     toast(p.status === 'complete' ? 'Document digitized aur verified.' : 'Document process hua — review chahiye.');
   }
 
+  function initMap() {
+    const el = document.getElementById('map');
+    if (!el) return;
+    const located = window.__located || [];
+    const load = () => {
+      const center = located.length ? [located[0].latitude, located[0].longitude] : [21.15, 79.09];
+      const map = L.map(el).setView(center, located.length ? 12 : 5);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+      }).addTo(map);
+      for (const r of located) {
+        L.marker([r.latitude, r.longitude]).addTo(map)
+          .bindPopup(`<b>${esc(r.owner_name || 'Record')}</b><br>${esc(r.village || '')} · Khasra ${esc(r.khasra_number || '')}<br><a href="ocr.html?id=${esc(r.id)}">Review</a>`);
+      }
+    };
+    if (window.L) { load(); return; }
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(css);
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.onload = load;
+    script.onerror = () => { el.innerHTML = '<p>Map library load nahi hui (internet chahiye). Coordinates records mein saved hain.</p>'; };
+    document.head.appendChild(script);
+  }
+
   const style = document.createElement('style');
   style.textContent = `
     .field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:18px 0}
@@ -451,6 +493,7 @@
     .raw-text{white-space:pre-wrap;background:#f5f8fb;padding:14px;border-radius:10px;max-height:320px;overflow:auto}
     .error-text{color:#c34255;font-weight:600}
     .record-tools{display:flex;gap:12px}.record-tools input{flex:1;padding:10px;border:1px solid #d7e1ea;border-radius:8px}
+    .bar-row{display:flex;align-items:center;gap:10px;margin:8px 0}.bar-row span{width:110px;font-size:12px;font-weight:700}.bar{flex:1;background:#e8eff5;border-radius:6px;height:14px}.bar i{display:block;height:100%;background:#1769aa;border-radius:6px}
     .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#102a43;color:#fff;padding:12px 18px;border-radius:10px;z-index:50}
   `;
   document.head.appendChild(style);
@@ -463,6 +506,7 @@
       const content = await pages[page]();
       shell(page, content);
       if (page === 'upload') bindUpload();
+      if (page === 'map') initMap();
     } catch (e) {
       shell(page, title('Kuch gadbad hui', '') + errorCard(e.message || 'Unknown error'));
     }

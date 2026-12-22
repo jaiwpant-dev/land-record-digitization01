@@ -97,6 +97,7 @@ Frontend is static: serve `frontend/` with any static server, e.g.
 | `GET /api/v1/documents/{filename}` | Retained original document (for review) |
 | `POST /api/v1/records/{id}/review` | Officer review: field corrections + approve/reject |
 | `GET /api/v1/records/{id}/audit` | Audit trail for one record |
+| `GET /api/v1/export?format=csv\|json` | Bulk export for downstream integration |
 
 Status codes for processing: `201` processed + saved, `200` processed but
 not saved (database unavailable — the OCR result is still returned),
@@ -148,8 +149,23 @@ The frontend is connected to the real API (`frontend/js/config.js` sets
 `API_BASE`): upload, records, record detail with the original document,
 review queue, dashboard and analytics all show live backend data, with
 honest empty/error states. The record detail page is the review workspace
-(editable fields, approve/reject, audit trail). The map page stays empty
-until records carry coordinates (Phase 4).
+(editable fields including GIS coordinates, approve/reject, audit trail);
+the map page plots records that have coordinates on OpenStreetMap, and
+analytics shows district/confidence breakdowns from real stats.
+
+## Deployment
+
+```bash
+# 1. Configure .env (Supabase and/or RBAC keys, CORS origins)
+# 2. Build and run
+docker compose up --build -d
+# backend :8000 (healthcheck on /health), frontend :5500
+# SQLite DB + retained documents persist in the land-record-data volume
+```
+
+Full API reference: [docs/API.md](docs/API.md). Before a real deployment:
+set `LAND_RECORD_API_KEYS`, restrict `LAND_RECORD_API_CORS_ORIGINS`, and
+apply all four Supabase migrations if using Supabase.
 
 ## Tests & benchmarks
 

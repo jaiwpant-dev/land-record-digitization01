@@ -31,6 +31,8 @@ class _LandRecordFields(BaseModel):
     confidence: dict[str, Any] | None = None
     overall_confidence: float | None = Field(default=None, ge=0, le=100)
     processing_status: str | None = Field(default=None, max_length=50)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     duplicate_of: str | None = Field(default=None, max_length=100)
     reviewed_by: str | None = Field(default=None, max_length=255)
     reviewed_at: str | None = Field(default=None, max_length=50)
@@ -64,6 +66,10 @@ class StatsResponse(BaseModel):
     total_records: int
     by_status: dict[str, int]
     by_language: dict[str, int]
+    by_district: dict[str, int] = {}
+    confidence_buckets: dict[str, int] = {}
+    duplicates_flagged: int = 0
+    reviewed_records: int = 0
     average_confidence: float | None
 
 

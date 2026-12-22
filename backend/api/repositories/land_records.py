@@ -30,6 +30,7 @@ RECORD_COLUMNS = (
     "confidence", "overall_confidence", "processing_status",
     "raw_ocr_text", "extracted_data", "normalized_data",
     "duplicate_of", "reviewed_by", "reviewed_at", "corrections",
+    "latitude", "longitude",
 )
 
 # Parcel identity used for duplicate detection.
@@ -139,7 +140,7 @@ class SupabaseLandRecordRepository:
 
     async def stats_rows(self) -> list[dict[str, Any]]:
         return await self._request(
-            "GET", params={"select": "status,language,overall_confidence", "limit": "10000"}
+            "GET", params={"select": "status,language,overall_confidence,district,duplicate_of,reviewed_by", "limit": "10000"}
         )
 
     async def find_duplicates(self, identity: dict[str, Any]) -> list[dict[str, Any]]:
@@ -215,7 +216,7 @@ class SqliteLandRecordRepository:
                     data[key] = json.loads(data[key])
                 except json.JSONDecodeError:
                     pass
-        for key in ("area", "overall_confidence"):
+        for key in ("area", "overall_confidence", "latitude", "longitude"):
             if data.get(key) is not None:
                 try:
                     data[key] = float(data[key])
@@ -272,7 +273,7 @@ class SqliteLandRecordRepository:
     async def stats_rows(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT status, language, overall_confidence FROM land_records"
+                "SELECT status, language, overall_confidence, district, duplicate_of, reviewed_by FROM land_records"
             ).fetchall()
         return [self._decode(row) for row in rows]
 
