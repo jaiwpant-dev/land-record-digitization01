@@ -158,3 +158,12 @@ input:focus,select:focus,textarea:focus{background:#fff}
 @media(max-width:700px){.login-copy h1{font-size:38px}.page-title h1{font-size:26px}.login-panel{padding:30px}}
 aside .nav-link{text-decoration:none}
 .table table{min-width:560px}
+
+/* ---- Premium tinted surfaces (no plain flat white) ---- */
+.metric,.card{background:linear-gradient(180deg,#ffffff 0%,#f7fafc 100%)}
+header{background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(244,249,252,.88))}
+.table th{background:linear-gradient(180deg,#eef5fa,#e6eff6)}
+input,select,textarea{background:linear-gradient(180deg,#fdfefe,#f6fafc)}
+.login-panel{background:linear-gradient(180deg,#ffffff,#f4f9fc)}
+button:not(.primary){background:linear-gradient(180deg,#ffffff,#f2f7fb)}
+.content .card:nth-of-type(even){background:linear-gradient(180deg,#ffffff,#f5faf8)}
