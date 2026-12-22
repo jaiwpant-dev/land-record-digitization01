@@ -1,27 +1,421 @@
-/* Single frontend UI layer. Pages still render demo data; real API integration is Phase 1 of the rebuild plan. */
+/* LandRecord AI frontend — single UI layer, connected to the real API.
+ *
+ * Every number and record shown here comes from the backend
+ * (window.API_BASE, see js/config.js). There is no mock data: when the API
+ * is unreachable or empty, pages say so instead of inventing figures.
+ */
 (() => {
-const pages={
- dashboard:()=>`${title('Land Record Intelligence Dashboard','Digitize, analyze and validate land records with AI-assisted processing.','<button class="primary" onclick="go(\'upload.html\')">Upload record</button>')}<section class="hero"><div><small>AI SERVICES ONLINE · SIH26018</small><h2>Trusted records.<br>Faster decisions.</h2><p>Turn scanned land documents into verified, searchable and audit-ready digital records.</p><button class="primary" onclick="go('upload.html')">Start digitization</button></div><div class="hero-art">AI</div></section><section class="cards">${metric('Total records','12,845','+8.4%'),metric('Processed','11,392','+12.1%'),metric('Verified','9,764','+9.6%'),metric('Needs review','1,628','Action needed'),metric('Critical discrepancies','247','Review queue')}</section><section class="grid"><article class="card"><h2>Digitize → Understand → Validate → Verify</h2><p>Current processing activity</p><div class="pipeline">${['Upload','OCR','Extract','Validate','Report'].map((x,i)=>`<div><b>${i+1}</b><strong>${x}</strong></div>`).join('')}</div></article><article class="card"><h2>Priority queue</h2><ul class="activity"><li><b>!</b><div><strong>LR-2026-001245 needs review</strong><small>Area mismatch · 2 minutes ago</small></div></li><li><b>OK</b><div><strong>OCR extraction completed</strong><small>DOC-2026-082 · 97.4% confidence</small></div></li><li><b>OK</b><div><strong>Record LR-2026-001231 verified</strong><small>Officer approval logged</small></div></li></ul></article></section>`,
- upload:()=>`${title('Upload Land Record','Upload scanned land records, registry documents or khasra records for AI-assisted digitization.')}<section class="grid"><article class="card"><label>Document language<select><option>Hindi</option><option>English</option><option>Urdu</option><option>Punjabi</option><option>Marathi</option></select></label><label class="drop" id="dropzone"><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png"><b>+</b><h2>Drop your document here</h2><p>or browse files from your device</p><small>PDF, JPG, JPEG, PNG · Maximum 20 MB</small></label><p id="fileInfo">Your documents are processed securely in this demonstration workspace.</p><button class="primary" onclick="process()">Start digitization</button><div class="progress"><i id="progress"></i></div><p id="processText">Ready for a new document.</p></article><article class="card"><h2>Secure processing</h2><p>Supported languages</p><div class="tag-row"><span>Hindi</span><span>English</span><span>Urdu</span><span>Punjabi</span><span>Marathi</span></div><h2 style="margin-top:28px">Processing stages</h2><div id="steps">${['Document uploaded','Image preprocessing','OCR processing','Language detection','Text & entity extraction','Data validation'].map((x,i)=>`<div class="step" id="s${i}">${i+1}. ${x}<small>Pending</small></div>`).join('')}</div></article></section>`,
- processing:()=>`${title('Document Processing','DOC-2026-082 · Land Registry · 4 pages')}<article class="card process-hero"><div><span class="status warning">Processing · 78%</span><h2>OCR processing in progress</h2><p>Detected language: <b>Hindi</b> · Estimated completion: under one minute</p></div><button class="primary" onclick="go('ocr.html')">View extraction</button></article>${timeline(['Document uploaded','Image preprocessing','OCR processing','Language detection','Text extraction','Entity extraction','Data validation','Final verification'],3)}`,
- ocr:()=>`${title('OCR Results','Review AI-extracted data before validation.','<button class="primary" onclick="go(\'validation.html\')">Validate record</button>')}<section class="ocr"><article class="card"><h2>Document preview</h2><p>DOC-2026-082.pdf · Page 1 of 4 · Demo document</p><div class="preview"><div class="paper"><b>LAND REGISTRY</b><i></i><i></i><i></i><i></i><i></i><i></i></div></div></article><article class="card"><h2>Extracted structured information <span class="score">97.4% high</span></h2><div class="field-grid">${[['Owner name','Ramesh Kumar','97%'],["Father's name",'Mohan Lal','95%'],['Khasra number','245/3','94%'],['Khata number','108','98%'],['District','Haridwar','96%'],['Area','2.45 Acres','83%']].map(x=>`<label>${x[0]}<input value="${x[1]}"><small class="${x[2]==='83%'?'low':''}">Confidence: ${x[2]}</small></label>`).join('')}</div><button onclick="toast('Edits saved')">Save edits</button> <button class="primary" onclick="go('validation.html')">Verify & validate</button></article></section>`,
- validation:()=>`${title('AI-Assisted Record Validation','Extracted data compared with the authoritative reference record.','<button class="primary" onclick="go(\'discrepancies.html\')">Review discrepancy</button>')}<article class="card validation"><div class="ring"><b>96%</b></div><div><h2>Validation confidence: 96.2%</h2><p>AI-assisted comparison found one area mismatch. All other material fields align with reference data.</p><div class="checks">${[['Owner name','Match','98%'],['Khasra number','Match','99%'],['Area','Mismatch','96%'],['Village','Match','97%'],['Registration date','Match','95%'],['Document number','Match','98%']].map(x=>`<div class="check"><b>${x[0]}</b><small>${x[1]} · ${x[2]}</small></div>`).join('')}</div></div></article><article class="card table" style="margin-top:16px"><table><thead><tr><th>FIELD</th><th>EXTRACTED VALUE</th><th>REFERENCE VALUE</th><th>STATUS</th><th>CONFIDENCE</th></tr></thead><tbody><tr><td>Owner name</td><td>Ramesh Kumar</td><td>Ramesh Kumar</td><td>${badge('Match','verified')}</td><td>98%</td></tr><tr><td>Area</td><td>2.45 Acres</td><td>2.75 Acres</td><td>${badge('Mismatch','warning')}</td><td>96%</td></tr><tr><td>Khasra number</td><td>245/3</td><td>245/3</td><td>${badge('Match','verified')}</td><td>99%</td></tr></tbody></table></article>`,
- discrepancies:()=>`${title('Discrepancy Detection','AI-assisted review queue for LR-2026-001245.')}<section class="cards">${metric('Critical','1','Manual action required'),metric('Warnings','2','Review recommended'),metric('Informational','3','No action required')}</section><article class="card issue"><span class="status error">Critical discrepancy</span><h2>Land area mismatch detected</h2><div class="issue-grid"><p><small>REFERENCE</small><b>2.75 Acres</b></p><p><small>EXTRACTED</small><b>2.45 Acres</b></p><p><small>DIFFERENCE</small><b>0.30 Acres</b></p></div><p>Recommended action: manual verification is required before final approval.</p><button onclick="go('ocr.html')">Compare documents</button> <button class="primary" onclick="toast('Issue marked as resolved in demo mode')">Mark resolved</button></article><article class="card empty-state"><h2>Other checks passed</h2><p>Owner, khasra number, village, and registration fields align with reference data.</p></article>`,
- records:()=>`${title('My Records','Search and review digitized land records.')}<article class="card"><div class="record-tools"><input id="search" placeholder="Search owner, khasra, village or record ID" oninput="filter()"><select onchange="filter()" id="statusFilter"><option value="">All statuses</option><option>Verified</option><option>Pending</option><option>Review</option></select></div></article><article class="card table"><table><thead><tr><th>RECORD ID</th><th>OWNER</th><th>VILLAGE</th><th>KHASRA</th><th>AREA</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="rows"></tbody></table></article>`,
- map:()=>`${title('Land Map','Demo map visualization — not connected to live GIS data.')}<article class="mapbox"><div class="map-card"><b>Khasra: 245/3</b><p>Owner: Ramesh Kumar<br>Area: 2.45 Acres<br>${badge('Verified','verified')}</p><button class="primary" onclick="go('records.html')">View record</button></div><div class="parcel"></div></article>`,
- reports:()=>`${title('Reports','Generate officer-ready summaries using demo data.')}<section class="report-grid">${['Digitization Report','Validation Report','Discrepancy Report','Record Summary','Audit Report'].map((x,i)=>`<article class="card"><span class="status verified">Ready</span><h2>${x}</h2><p>${['Processing activity and OCR quality summary.','Field-level reference comparison.','Open issues requiring officer review.','Complete record profile for LR-2026-001245.','Secure actions and session history.'][i]}</p><small>Generated 08 Sep 2026</small><footer><button onclick="toast('Report preview opened')">View</button><button class="primary" onclick="toast('Download prepared')">Download</button></footer></article>`).join('')}</section>`,
- history:()=>`${title('Validation History','Audit history for LR-2026-001245.')}${timeline(['Document uploaded','OCR completed','AI validation completed','Discrepancy detected','Officer reviewed record','Record verified'],6)}`,
- notifications:()=>`${title('Notifications','Processing alerts and officer review tasks.')}<section class="notification-list">${[['Critical','Record LR-2026-001245 requires manual verification.','2 minutes ago'],['Success','OCR processing completed successfully.','18 minutes ago'],['Warning','3 records contain critical discrepancies.','1 hour ago']].map(x=>`<article class="card notification">${badge(x[0],x[0]==='Critical'?'error':x[0]==='Warning'?'warning':'verified')}<div><b>${x[1]}</b><small>${x[2]} · Unread</small></div><button onclick="toast('Marked as read')">Mark read</button></article>`).join('')}</section>`,
- analytics:()=>`${title('Analytics','Digitization statistics will come from the real /stats API.','')}<article class="card"><h2>No data yet</h2><p>Analytics is not connected to the backend yet, so no numbers are shown here. Fake statistics were removed during the Phase 0 cleanup.</p></article>`,
- users:()=>`${title('Users & Roles','Role-based access arrives with authentication in Phase 3.','')}<article class="card"><h2>Not available yet</h2><p>Login and role management are not implemented yet, so there is no user list to show.</p></article>`,
- settings:()=>`${title('Profile & Settings','Manage your profile, security and display preferences.')}<article class="card settings-card"><h2>Profile</h2><div class="field-grid"><label>Name<input value="Revenue Verification Officer"></label><label>Department<input value="Department of Land Resources"></label><label>Role<input value="Verification Officer"></label><label>Last login<input value="08 Sep 2026, 09:42 IST" readonly></label></div><h2>Preferences</h2><label>Interface language<select><option>English</option><option>हिन्दी</option><option>मराठी</option><option>ਪੰਜਾਬੀ</option><option>اردو</option></select></label><p>Session status: secure · Audit logging enabled</p><button class="primary" onclick="toast('Settings saved')">Save changes</button></article>`
-};
-const records=[['LR-2026-001245','Ramesh Kumar','Sample Village','245/3','2.45 Acres','Review'],['LR-2026-001231','Sunita Devi','Bhagwanpur','122/1','1.10 Acres','Verified'],['LR-2026-001198','Aman Verma','Roorkee','89/1','4.00 Acres','Pending'],['LR-2026-001177','Harpreet Singh','Laksar','47/9','3.20 Acres','Verified']];
-function title(a,b,button=''){return `<div class="page-title"><div><p class="crumb">LANDRECORD AI / WORKSPACE</p><h1>${a}</h1><p>${b}</p></div>${button}</div>`} function badge(t,c){return `<span class="status ${c}">${t}</span>`} function metric(a,b,c){return `<article class="metric"><b>•</b><p>${a}</p><h2>${b}</h2><small>${c}</small></article>`} function timeline(a,current){return `<article class="card timeline">${a.map((x,i)=>`<div class="timeline-row ${i<current?'complete':i===current?'current':''}"><b>${i<current?'Completed':i===current?'Processing':'Pending'}</b><span>${String(i+1).padStart(2,'0')}</span><strong>${x}</strong><small>${i<current?'Completed successfully':i===current?'In progress':'Awaiting previous step'}</small></div>`).join('')}</article>`}
-function shell(){const p=document.body.dataset.page; if(!p||!pages[p])return; document.body.innerHTML=`<header><div class="brand"><div class="mark">LR<span>AI</span></div><div><b>LandRecord AI</b><small>Intelligent Land Record Digitization & Validation</small></div></div><div class="top-actions"><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button><button onclick="go('records.html')">Search</button><button id="languageButton" onclick="lang()">English</button><button onclick="go('notifications.html')">Alerts</button><div class="profile"><i>A</i><span>Officer<br><small>Revenue Verification</small></span></div></div></header><aside><a class="nav-link ${p==='dashboard'?'active':''}" href="dashboard.html">Dashboard</a><p class="nav-group">WORKSPACE</p>${[['upload','Document Upload'],['records','My Records'],['ocr','OCR & Extraction'],['validation','Validation'],['discrepancies','Discrepancies'],['map','Land Map']].map(x=>`<a class="nav-link ${p===x[0]?'active':''}" href="${x[0]}.html">${x[1]}</a>`).join('')}<p class="nav-group">OVERSIGHT</p>${[['reports','Reports'],['history','History'],['notifications','Notifications'],['settings','Settings']].map(x=>`<a class="nav-link ${p===x[0]?'active':''}" href="${x[0]}.html">${x[1]}</a>`).join('')}<div class="system"><b>Secure session active</b><br>Audit logging enabled</div></aside><main class="layout" id="app">${pages[p]()}</main>`; if(p==='records')renderRows(records); if(p==='upload')bindUpload()}
-window.go=x=>location.href=x; window.toast=m=>{let t=document.querySelector('.toast');if(t)t.remove();t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};window.lang=()=>{let b=document.getElementById('languageButton'),a=['English','हिन्दी','मराठी','ਪੰਜਾਬੀ','اردو'];b.textContent=a[(a.indexOf(b.textContent)+1)%a.length];toast('Interface language: '+b.textContent)};window.filter=()=>{let q=document.getElementById('search').value.toLowerCase(),s=document.getElementById('statusFilter').value;renderRows(records.filter(r=>r.join(' ').toLowerCase().includes(q)&&(!s||r[5]===s)))};function renderRows(rs){document.getElementById('rows').innerHTML=rs.map(r=>`<tr>${r.slice(0,5).map(x=>`<td>${x}</td>`).join('')}<td>${badge(r[5],r[5]==='Verified'?'verified':'warning')}</td><td><button onclick="go('validation.html')">Review</button></td></tr>`).join('')};function bindUpload(){let input=document.getElementById('file'),drop=document.getElementById('dropzone');input.onchange=()=>pick(input.files[0]);['dragover','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();if(e==='drop')pick(x.dataTransfer.files[0])}))};function pick(f){if(!f)return;if(!['application/pdf','image/jpeg','image/png'].includes(f.type)){toast('Unsupported file. Select PDF, JPG, or PNG.');return}document.getElementById('fileInfo').textContent=`Selected: ${f.name} · ${(f.size/1024).toFixed(1)} KB · Ready to digitize`};window.process=()=>{let i=0,bar=document.getElementById('progress'),txt=document.getElementById('processText'),timer=setInterval(()=>{if(i<6){document.getElementById('s'+i).classList.add('done');document.querySelector('#s'+i+' small').textContent='Completed';bar.style.width=((++i)*16.6)+'%';txt.textContent='Running '+i+' of 6 secure processing steps...'}else{clearInterval(timer);toast('Processing complete');setTimeout(()=>go('processing.html'),500)}},300)};
-document.head.insertAdjacentHTML('beforeend',`<style>
-.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:18px 0}.field-grid label,.settings-card>label{font-size:12px;font-weight:700;color:#4a627b}.field-grid input,.field-grid select,.settings-card select,.record-tools input,.record-tools select{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--navy)}.field-grid small{display:block;margin-top:5px;color:var(--green);font-size:10px}.field-grid small.low{color:var(--amber)}.tag-row{display:flex;flex-wrap:wrap;gap:7px}.tag-row span{background:#edf5f8;color:#22618e;border-radius:14px;padding:6px 10px;font-size:12px}.process-hero{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.timeline-row{display:grid;grid-template-columns:100px 45px 1fr 165px;align-items:center;gap:12px;padding:15px 5px;border-bottom:1px solid #edf1f4;color:#718397}.timeline-row:last-child{border:0}.timeline-row b{font-size:10px;color:#8798a7}.timeline-row span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#edf2f5;font-weight:700}.timeline-row strong{color:#314e68}.timeline-row strong small{display:block;color:#8494a1;font-weight:400;margin-top:3px}.timeline-row.complete b,.timeline-row.complete strong{color:var(--green)}.timeline-row.complete span{background:#e4f7ef;color:var(--green)}.timeline-row.current b,.timeline-row.current strong{color:var(--blue)}.timeline-row.current span{background:#e7f3fa;color:var(--blue)}.issue{margin-top:16px}.issue h2{margin-top:14px}.issue-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#fbfcfd;border:1px solid var(--line);border-radius:9px;padding:12px}.issue-grid p{margin:0}.issue-grid small{display:block;color:var(--muted);font-size:10px}.issue-grid b{font:700 18px Manrope}.empty-state{text-align:center;margin-top:15px;background:#fcfefd}.report-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.report-grid .card{min-height:200px;display:flex;flex-direction:column}.report-grid footer{margin-top:auto;padding-top:18px;display:flex;gap:8px}.notification-list{display:grid;gap:11px}.notification{display:flex;gap:15px;align-items:center}.notification div{flex:1}.notification small{display:block;margin-top:5px;color:var(--muted)}.record-tools{display:flex;gap:10px}.record-tools input{flex:1}.settings-card{max-width:780px}.settings-card h2{margin-top:22px}.profile small{display:block;font-size:10px;color:var(--muted);font-weight:400}@media(max-width:700px){.field-grid,.report-grid{grid-template-columns:1fr}.process-hero,.notification{align-items:flex-start;flex-direction:column}.timeline-row{grid-template-columns:70px 34px 1fr}.timeline-row>small{display:none}.issue-grid{grid-template-columns:1fr}.record-tools{flex-direction:column}.notification button{align-self:stretch}}
-</style>`);
-document.addEventListener('DOMContentLoaded',shell);
+  const API = () => window.API_BASE || 'http://127.0.0.1:8000';
+
+  async function api(path, options) {
+    const response = await fetch(API() + path, options);
+    let body = null;
+    try { body = await response.json(); } catch (e) { /* non-JSON */ }
+    return { status: response.status, body };
+  }
+
+  const esc = (value) => String(value ?? '')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+  const fmtDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? esc(value) : date.toLocaleString();
+  };
+
+  function statusBadge(status) {
+    const map = {
+      complete: ['Verified', 'verified'],
+      needs_review: ['Needs review', 'warning'],
+      failed: ['Failed', 'error'],
+    };
+    const [label, cls] = map[status] || [status || 'Unknown', 'warning'];
+    return `<span class="status ${cls}">● ${esc(label)}</span>`;
+  }
+
+  function title(heading, sub, button = '') {
+    return `<div class="page-title"><div><p class="crumb">LANDRECORD AI / WORKSPACE</p>` +
+      `<h1>${esc(heading)}</h1><p>${esc(sub)}</p></div>${button}</div>`;
+  }
+
+  function errorCard(message) {
+    return `<article class="card"><h2>Backend se connect nahi ho paya</h2>` +
+      `<p>${esc(message)}</p><p>Backend chal raha hai? <code>uvicorn api.main:app --port 8000</code> ` +
+      `ya <code>docker compose up</code> try karo. API base: <code>${esc(API())}</code></p></article>`;
+  }
+
+  function emptyCard(heading, message) {
+    return `<article class="card"><h2>${esc(heading)}</h2><p>${esc(message)}</p></article>`;
+  }
+
+  function recordRows(records) {
+    if (!records.length) {
+      return '<tr><td colspan="7">Abhi koi record nahi hai. Pehla document upload karo.</td></tr>';
+    }
+    return records.map((r) => `<tr>
+      <td><b>${esc((r.id || '').slice(0, 8))}</b></td>
+      <td>${esc(r.owner_name || '—')}</td>
+      <td>${esc(r.village || '—')}</td>
+      <td>${esc(r.khasra_number || '—')}</td>
+      <td>${r.area != null ? esc(r.area) + ' ' + esc(r.area_unit || '') : '—'}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td>${r.overall_confidence != null ? esc(r.overall_confidence) + '%' : '—'}</td>
+      <td><button onclick="go('ocr.html?id=${esc(r.id)}')">Review</button></td>
+    </tr>`).join('');
+  }
+
+  function recordsTable(records) {
+    return `<article class="card table"><table><thead><tr>
+      <th>ID</th><th>OWNER</th><th>VILLAGE</th><th>KHASRA</th><th>AREA</th>
+      <th>STATUS</th><th>CONFIDENCE</th><th>ACTION</th></tr></thead>
+      <tbody id="rows">${recordRows(records)}</tbody></table></article>`;
+  }
+
+  async function fetchRecords(limit = 100) {
+    const { status, body } = await api(`/api/v1/records?limit=${limit}`);
+    if (status !== 200) throw new Error(`Records API returned ${status}`);
+    return body.records || [];
+  }
+
+  /* ------------------------------ pages ------------------------------ */
+
+  const pages = {
+    async dashboard() {
+      const [{ body: stats }, records] = await Promise.all([
+        api('/api/v1/stats'), fetchRecords(5),
+      ]);
+      const by = stats?.by_status || {};
+      const cards = [
+        ['Total records', stats?.total_records ?? 0],
+        ['Verified', by.complete || 0],
+        ['Needs review', by.needs_review || 0],
+        ['Failed', by.failed || 0],
+        ['Avg confidence', stats?.average_confidence != null ? stats.average_confidence + '%' : '—'],
+      ];
+      return title('Land Record Dashboard', 'Asli numbers, seedha backend se.',
+          `<button class="primary" onclick="go('upload.html')">Upload record</button>`) +
+        `<section class="cards">${cards.map(([label, value]) =>
+          `<article class="metric"><b>${esc(value)}</b><p>${esc(label)}</p></article>`).join('')}</section>` +
+        `<h2>Recent records</h2>` + recordsTable(records);
+    },
+
+    upload() {
+      return title('Upload Land Record', 'Scanned record upload karo — OCR, validation aur confidence asli pipeline se aayega.') +
+      `<section class="grid"><article class="card">
+        <label>Document language
+          <select id="language">
+            <option value="eng">English</option>
+            <option value="hin">Hindi</option>
+            <option value="ben">Bengali</option>
+          </select></label>
+        <div id="dropzone" class="dropzone">
+          <p><b>Document yahan drop karo</b> ya click karke chuno</p>
+          <p>JPG / JPEG / PNG · max 20 MiB · PDF support Phase 2 mein</p>
+          <input id="file" type="file" accept=".jpg,.jpeg,.png" hidden>
+        </div>
+        <p id="fileInfo"></p>
+        <button class="primary wide" id="processBtn" disabled>Digitize document</button>
+        <p id="uploadError" class="error-text"></p>
+      </article>
+      <article class="card" id="resultCard">
+        <h2>Result</h2><p>Upload ke baad extracted fields, confidence aur validation yahan dikhenge.</p>
+      </article></section>`;
+    },
+
+    async records() {
+      const records = await fetchRecords(100);
+      window.__records = records;
+      return title('Land Records', 'Database mein saved saare records.') +
+        `<article class="card"><div class="record-tools">
+          <input id="search" placeholder="Search owner, khasra, village ya record ID" oninput="filterRecords()">
+          <select id="statusFilter" onchange="filterRecords()">
+            <option value="">All statuses</option>
+            <option value="complete">Verified</option>
+            <option value="needs_review">Needs review</option>
+            <option value="failed">Failed</option>
+          </select></div></article>` + recordsTable(records);
+    },
+
+    async ocr() {
+      const id = new URLSearchParams(location.search).get('id');
+      if (!id) return title('Record Detail', '') + emptyCard('Koi record select nahi hai', 'Records page se kisi record par Review dabao.');
+      const { status, body: r } = await api(`/api/v1/records/${encodeURIComponent(id)}`);
+      if (status !== 200) return title('Record Detail', '') + errorCard(`Record nahi mila (HTTP ${status}).`);
+      const fields = [
+        ['Owner', r.owner_name], ['Father', r.father_name], ['District', r.district],
+        ['Tehsil', r.tehsil], ['Village', r.village], ['Khata No', r.khata_number],
+        ['Khasra No', r.khasra_number],
+        ['Area', r.area != null ? `${r.area} ${r.area_unit || ''}` : null],
+        ['Land type', r.land_type], ['Language', r.language],
+        ['Overall confidence', r.overall_confidence != null ? r.overall_confidence + '%' : null],
+        ['Uploaded', fmtDate(r.created_at)],
+      ];
+      const validationErrors = r.validation_result?.errors || [];
+      return title('Record Detail', `Status: ${r.status || 'unknown'}`,
+          `<button class="primary" onclick="go('validation.html')">Review queue</button>`) +
+        `<section class="grid">
+          <article class="card"><h2>Original document</h2>
+            ${r.document_url ? `<img class="doc-preview" src="${esc(API() + r.document_url)}" alt="Uploaded land record">` : '<p>Document stored nahi hai.</p>'}
+          </article>
+          <article class="card"><h2>Extracted fields</h2>
+            <div class="field-grid">${fields.map(([label, value]) =>
+              `<label>${esc(label)}<input value="${esc(value ?? '—')}" readonly></label>`).join('')}</div>
+            <p>${statusBadge(r.status)}</p>
+            ${validationErrors.length ? `<h3>Validation issues</h3><ul>${validationErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Validation issues: none</p>'}
+          </article>
+        </section>
+        <article class="card"><h2>Raw OCR text</h2><pre class="raw-text">${esc(r.raw_ocr_text || '(koi text extract nahi hua)')}</pre></article>`;
+    },
+
+    async validation() {
+      const records = (await fetchRecords(100)).filter((r) => r.status === 'needs_review');
+      return title('Review Queue', 'Low-confidence ya invalid records — officer verification ke liye.') +
+        (records.length ? recordsTable(records)
+          : emptyCard('Queue khaali hai', 'Abhi koi record review ke liye pending nahi hai.'));
+    },
+
+    async discrepancies() {
+      const records = (await fetchRecords(100)).filter((r) => r.status !== 'complete');
+      return title('Discrepancies', 'Jo records verified nahi hue — wajah ke saath.') +
+        (records.length ? recordsTable(records)
+          : emptyCard('Koi discrepancy nahi', 'Saare records verified hain.'));
+    },
+
+    async history() {
+      const records = await fetchRecords(50);
+      if (!records.length) return title('History', '') + emptyCard('Koi history nahi', 'Pehla document upload karo.');
+      return title('Processing History', 'Har upload attempt, sabse naya pehle. Poora audit trail Phase 3 mein aayega.') +
+        `<article class="card">${records.map((r) =>
+          `<p>${statusBadge(r.status)} <b>${esc(r.owner_name || 'Unknown owner')}</b> · ` +
+          `${esc(r.language || '')} · ${fmtDate(r.created_at)} · ` +
+          `<a href="ocr.html?id=${esc(r.id)}">details</a></p>`).join('')}</article>`;
+    },
+
+    async notifications() {
+      const { body: stats } = await api('/api/v1/stats');
+      const by = stats?.by_status || {};
+      const items = [];
+      if (by.needs_review) items.push(`${by.needs_review} record(s) review ke liye pending hain.`);
+      if (by.failed) items.push(`${by.failed} upload(s) fail hue — discrepancies page dekho.`);
+      if (!items.length) items.push('Sab theek hai — koi pending action nahi.');
+      return title('Notifications', 'Backend ki current sthiti se bane alerts.') +
+        `<article class="card">${items.map((item) => `<p>${esc(item)}</p>`).join('')}</article>`;
+    },
+
+    async analytics() {
+      const { body: stats } = await api('/api/v1/stats');
+      if (!stats) return title('Analytics', '') + errorCard('Stats API se jawab nahi aaya.');
+      const rows = (obj) => Object.entries(obj || {})
+        .map(([key, value]) => `<p><b>${esc(key)}</b>: ${esc(value)}</p>`).join('') || '<p>—</p>';
+      return title('Analytics', 'Asli database se gine gaye numbers.') +
+        `<section class="grid">
+          <article class="card"><h2>By status</h2>${rows(stats.by_status)}</article>
+          <article class="card"><h2>By language</h2>${rows(stats.by_language)}</article>
+          <article class="card"><h2>Average confidence</h2><p><b>${stats.average_confidence != null ? esc(stats.average_confidence) + '%' : '—'}</b></p>
+          <p>Total records: ${esc(stats.total_records)}</p></article>
+        </section>`;
+    },
+
+    async reports() {
+      const records = await fetchRecords(100);
+      window.__records = records;
+      return title('Reports', 'Current records ka export — asli data, koi demo report nahi.') +
+        `<article class="card"><p>${records.length} record(s) export ke liye ready hain.</p>
+          <button class="primary" onclick="exportRecords('json')">Download JSON</button>
+          <button onclick="exportRecords('csv')">Download CSV</button></article>`;
+    },
+
+    map() {
+      return title('Land Map', 'GIS map Phase 4 mein aayega.') +
+        emptyCard('Map abhi connected nahi hai',
+          'Records mein abhi coordinates store nahi hote, isliye fake pin dikhane ke bajaye map khaali rakha hai.');
+    },
+
+    users() {
+      return title('Users & Roles', 'Login aur role-based access Phase 3 mein aayega.') +
+        emptyCard('Abhi available nahi', 'Authentication implement nahi hua hai, isliye user list bhi nahi hai.');
+    },
+
+    settings() {
+      return title('Settings', 'Backend connection.') +
+        `<article class="card"><label>API base URL<input id="apiBase" value="${esc(API())}"></label>
+          <button class="primary" onclick="saveApiBase()">Save</button>
+          <p>Badalne par page reload hoga. Default: http://127.0.0.1:8000</p></article>`;
+    },
+
+    processing() {
+      return title('Processing', '') +
+        emptyCard('Upload page par jao', 'Processing upload ke saath hi hoti hai — alag se koi queue abhi nahi hai.');
+    },
+  };
+
+  /* ------------------------------ shell ------------------------------ */
+
+  const NAV = [
+    ['dashboard', 'Dashboard'], ['upload', 'Upload'], ['records', 'Records'],
+    ['validation', 'Review Queue'], ['discrepancies', 'Discrepancies'],
+    ['analytics', 'Analytics'], ['map', 'Map'], ['reports', 'Reports'],
+    ['history', 'History'], ['notifications', 'Notifications'],
+    ['users', 'Users'], ['settings', 'Settings'],
+  ];
+
+  function shell(page, content) {
+    document.body.innerHTML = `
+      <header><div class="brand"><div class="mark">LR<span>AI</span></div>
+        <div><b>LandRecord AI</b><small>Intelligent Land Record Digitization &amp; Validation</small></div></div>
+        <div class="top-actions"><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button></div>
+      </header>
+      <aside>${NAV.map(([key, label]) =>
+        `<a class="nav-link ${key === page ? 'active' : ''}" href="${key}.html">${label}</a>`).join('')}
+      </aside>
+      <main class="content">${content}</main>
+      <div class="toast" hidden></div>`;
+  }
+
+  window.go = (target) => { location.href = target; };
+
+  window.toast = (message) => {
+    const el = document.querySelector('.toast');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    setTimeout(() => { el.hidden = true; }, 2800);
+  };
+
+  window.filterRecords = () => {
+    const query = document.getElementById('search').value.toLowerCase();
+    const status = document.getElementById('statusFilter').value;
+    const filtered = (window.__records || []).filter((r) =>
+      (!status || r.status === status) &&
+      JSON.stringify(r).toLowerCase().includes(query));
+    document.getElementById('rows').innerHTML = recordRows(filtered);
+  };
+
+  window.exportRecords = (format) => {
+    const records = window.__records || [];
+    let blob;
+    if (format === 'csv') {
+      const cols = ['id', 'owner_name', 'district', 'tehsil', 'village', 'khata_number',
+        'khasra_number', 'area', 'area_unit', 'land_type', 'status', 'overall_confidence', 'created_at'];
+      const lines = [cols.join(',')].concat(records.map((r) =>
+        cols.map((c) => `"${String(r[c] ?? '').replaceAll('"', '""')}"`).join(',')));
+      blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    } else {
+      blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `land-records.${format}`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
+  window.saveApiBase = () => {
+    localStorage.setItem('landRecordApiBase', document.getElementById('apiBase').value.trim());
+    location.reload();
+  };
+
+  function bindUpload() {
+    const input = document.getElementById('file');
+    const drop = document.getElementById('dropzone');
+    const button = document.getElementById('processBtn');
+    if (!input || !drop || !button) return;
+    let selected = null;
+
+    const pick = (file) => {
+      const error = document.getElementById('uploadError');
+      if (!file) return;
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        error.textContent = 'Sirf JPG/JPEG/PNG chalega. PDF support Phase 2 mein aayega.';
+        return;
+      }
+      error.textContent = '';
+      selected = file;
+      document.getElementById('fileInfo').textContent =
+        `Selected: ${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+      button.disabled = false;
+    };
+
+    drop.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => pick(input.files[0]));
+    ['dragover', 'drop'].forEach((event) => drop.addEventListener(event, (e) => {
+      e.preventDefault();
+      if (event === 'drop') pick(e.dataTransfer.files[0]);
+    }));
+
+    button.addEventListener('click', async () => {
+      if (!selected) return;
+      button.disabled = true;
+      button.textContent = 'Processing… OCR chal raha hai';
+      const form = new FormData();
+      form.append('document', selected);
+      form.append('language', document.getElementById('language').value);
+      try {
+        const { status, body } = await api('/api/v1/records/process', { method: 'POST', body: form });
+        renderUploadResult(status, body);
+      } catch (e) {
+        document.getElementById('resultCard').innerHTML =
+          `<h2>Result</h2>` + errorCard('Upload fail hua — backend reachable nahi hai.');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Digitize document';
+      }
+    });
+  }
+
+  function renderUploadResult(status, body) {
+    const card = document.getElementById('resultCard');
+    if (!body || !body.pipeline) {
+      card.innerHTML = `<h2>Result</h2><p>Server error (HTTP ${status}): ${esc(body?.detail || 'unknown')}</p>`;
+      return;
+    }
+    const p = body.pipeline;
+    const record = body.record;
+    const fields = p.normalized_data || {};
+    const rows = [
+      ['Owner', fields.owner_name], ['Father', fields.father_name],
+      ['District', fields.district], ['Tehsil', fields.tehsil],
+      ['Village', fields.village], ['Khata No', fields.khata_number],
+      ['Khasra No', fields.khasra_number],
+      ['Area', fields.area ? `${fields.area.value ?? '—'} ${fields.area.unit ?? ''}` : null],
+      ['Land type', fields.land_type],
+      ['Confidence', p.confidence?.overall_confidence != null ? p.confidence.overall_confidence + '%' : 'unavailable'],
+    ];
+    card.innerHTML = `<h2>Result ${statusBadge(p.status)}</h2>
+      ${p.review_reasons?.length ? `<p>Review reasons: ${esc(p.review_reasons.join(', '))}</p>` : ''}
+      ${p.errors?.length ? `<p class="error-text">${esc(p.errors.map((e) => `${e.stage}: ${e.message}`).join(' · '))}</p>` : ''}
+      <div class="field-grid">${rows.map(([label, value]) =>
+        `<label>${esc(label)}<input value="${esc(value ?? '—')}" readonly></label>`).join('')}</div>
+      ${body.persistence_error ? `<p class="error-text">${esc(body.persistence_error)}</p>` : ''}
+      ${record ? `<p>Saved. <a href="ocr.html?id=${esc(record.id)}">Record detail dekho</a></p>` : ''}`;
+    toast(p.status === 'complete' ? 'Document digitized aur verified.' : 'Document process hua — review chahiye.');
+  }
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:18px 0}
+    .field-grid label,.card>label{display:block;font-size:12px;font-weight:700;color:#4a627b}
+    .field-grid input,.card>label input,.card>label select{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #d7e1ea;border-radius:8px;background:#fbfdff}
+    .dropzone{border:2px dashed #b9cbdc;border-radius:12px;padding:28px;text-align:center;margin:16px 0;cursor:pointer;background:#fbfdff}
+    .doc-preview{max-width:100%;border:1px solid #e3eaf0;border-radius:10px}
+    .raw-text{white-space:pre-wrap;background:#f5f8fb;padding:14px;border-radius:10px;max-height:320px;overflow:auto}
+    .error-text{color:#c34255;font-weight:600}
+    .record-tools{display:flex;gap:12px}.record-tools input{flex:1;padding:10px;border:1px solid #d7e1ea;border-radius:8px}
+    .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#102a43;color:#fff;padding:12px 18px;border-radius:10px;z-index:50}
+  `;
+  document.head.appendChild(style);
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    const page = document.body.dataset.page;
+    if (!page || !pages[page]) return;
+    shell(page, '<article class="card"><p>Loading… backend se data aa raha hai.</p></article>');
+    try {
+      const content = await pages[page]();
+      shell(page, content);
+      if (page === 'upload') bindUpload();
+    } catch (e) {
+      shell(page, title('Kuch gadbad hui', '') + errorCard(e.message || 'Unknown error'));
+    }
+  });
 })();

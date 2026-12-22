@@ -36,7 +36,10 @@ class OcrPipelineTests(unittest.TestCase):
     def test_normal_document_runs_through_validation(self) -> None:
         result = process_raw_ocr_text(SAMPLE_LAYOUT_TEXT)
 
-        self.assertEqual(result["status"], "complete")
+        # No OCR word confidences were supplied, so the confidence gate
+        # sends even a formally valid record to human review.
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["review_reasons"], ["confidence_unavailable"])
         self.assertEqual(result["extracted_data"]["Owner Name"], "Rahul Kumar")
         self.assertEqual(result["normalized_data"]["original_values"]["owner_name"], "Rahul Kumar")
         self.assertTrue(result["validation"]["is_valid"])

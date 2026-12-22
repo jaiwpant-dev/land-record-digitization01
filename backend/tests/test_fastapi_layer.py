@@ -64,10 +64,11 @@ class FastApiLayerTests(unittest.TestCase):
         )
         # Signature mismatch is an ingestion (client) error, not a 422.
         self.assertEqual(upload.status_code, 400)
-        self.assertEqual(upload.json()["record"], None)
+        self.assertEqual(upload.json()["record"]["status"], "failed")
         self.assertEqual(upload.json()["pipeline"]["status"], "failed")
-        self.assertEqual(self.client.get("/api/v1/records").status_code, 503)
-        self.assertEqual(self.client.get(f"/api/v1/records/{uuid4()}").status_code, 503)
+        # Without Supabase config the local SQLite repository serves records.
+        self.assertEqual(self.client.get("/api/v1/records").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/records/{uuid4()}").status_code, 404)
 
     def test_database_record_crud_uses_the_injected_service_boundary(self) -> None:
         client = TestClient(create_app(land_record_service=LandRecordService(MemoryRecordRepository())))

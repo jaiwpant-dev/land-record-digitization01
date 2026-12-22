@@ -110,7 +110,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(payload["pipeline"]["status"], "failed")
         self.assertEqual(payload["pipeline"]["errors"][0]["stage"], "preprocessing")
-        self.assertIsNone(payload["record"])
+        # Failed attempts are persisted too, so they stay visible for review.
+        self.assertEqual(payload["record"]["status"], "failed")
 
     def test_ocr_failure_is_returned_as_a_gateway_error(self) -> None:
         with patch(

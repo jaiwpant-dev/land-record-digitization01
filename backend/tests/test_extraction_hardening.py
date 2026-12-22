@@ -47,7 +47,9 @@ Land Type: Agricultural
         self.assertEqual(extracted["Khasra No"], "123 / 2")
         self.assertEqual(extracted["Area"], "2.50   hectare")
         result = process_raw_ocr_text(raw_text)
-        self.assertEqual(result["status"], "complete")
+        # Valid fields but no confidence evidence -> review, not complete.
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["review_reasons"], ["confidence_unavailable"])
         self.assertEqual(result["normalized_data"]["original_values"]["khata_number"], "KH - 1001")
 
     def test_missing_label_is_a_safe_extraction_failure(self) -> None:

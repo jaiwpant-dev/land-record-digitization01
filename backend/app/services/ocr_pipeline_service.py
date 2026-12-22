@@ -24,6 +24,7 @@ def _failure(raw_ocr_text: str, stage: str, message: str) -> dict[str, Any]:
         "validation": None,
         "ocr_word_confidences": [],
         "confidence": None,
+        "review_reasons": [],
         "errors": [{"stage": stage, "message": message}],
     }
 
@@ -78,8 +79,22 @@ def process_raw_ocr_text(
     except (TypeError, ValueError) as exc:
         return _failure(raw_ocr_text, "confidence", str(exc))
 
+    # Confidence gate: a record is only "complete" when validation passes
+    # AND the overall confidence is available and at least medium (60).
+    # Low or unavailable confidence always goes to human review, even when
+    # every field is formally valid.
+    overall_confidence = confidence.get("overall_confidence")
+    review_reasons: list[str] = []
+    if not validation["is_valid"]:
+        review_reasons.append("validation_failed")
+    if overall_confidence is None:
+        review_reasons.append("confidence_unavailable")
+    elif overall_confidence < 60:
+        review_reasons.append("low_confidence")
+
     return {
-        "status": "complete" if validation["is_valid"] else "needs_review",
+        "status": "needs_review" if review_reasons else "complete",
+        "review_reasons": review_reasons,
         "raw_ocr_text": raw_ocr_text,
         "extracted_data": extracted_data,
         "normalized_data": normalized_data,

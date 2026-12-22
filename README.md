@@ -83,16 +83,26 @@ Frontend is static: serve `frontend/` with any static server, e.g.
 | `GET /api/v1/records/{id}` | Get one record |
 | `PATCH /api/v1/records/{id}` | Update record fields |
 | `DELETE /api/v1/records/{id}` | Delete a record |
+| `GET /api/v1/stats` | Real counts by status/language + average confidence |
+| `GET /api/v1/documents/{filename}` | Retained original document (for review) |
 
 Status codes for processing: `201` processed + saved, `200` processed but
 not saved (database unavailable — the OCR result is still returned),
-`422` needs review, `400` bad upload/language, `413` too large,
-`502` OCR engine failure.
+`422` needs review (validation failed or confidence below 60/unavailable —
+low-confidence records are never marked valid), `400` bad upload/language,
+`413` too large, `502` OCR engine failure. Every attempt, including
+failures, is persisted with its original document for review.
 
-## Persistence (Supabase)
+## Persistence
 
-Apply `backend/supabase/migrations/0001_create_land_records.sql` to your
-Supabase project, then set:
+Out of the box the backend uses a local SQLite database
+(`backend/data/land_records.db`) and stores original documents under
+`backend/data/documents/`, so the full upload → OCR → save → review flow
+works with zero configuration. Override locations with
+`LAND_RECORD_DB_PATH` and `LAND_RECORD_DOCUMENT_DIR`.
+
+For production, apply both migrations in `backend/supabase/migrations/`
+(`0001` then `0002_schema_v2.sql`) to your Supabase project, then set:
 
 ```bash
 SUPABASE_URL=https://your-project.supabase.co
@@ -100,20 +110,19 @@ SUPABASE_SERVICE_ROLE_KEY=<server-only key, never commit>
 LAND_RECORD_API_CORS_ORIGINS=http://localhost:5500
 ```
 
-Without these, record endpoints return `503` and document processing still
-returns the OCR result with `record: null` and a `persistence_error` note.
-
-> Known issue being fixed in Phase 1: the repository still maps payloads to
-> an older column set (`land_area`/`status`/`record_date`) that does not
-> match the shipped migration, so some fields are dropped on save. Schema
-> v2 aligns code and database.
+When Supabase variables are set they take over from SQLite. The code writes
+exactly the schema-v2 columns (`RECORD_COLUMNS` in
+`api/repositories/land_records.py`); a contract test keeps that list in sync
+with the migrations so fields can never be silently dropped again.
 
 ## Frontend status (honest)
 
-The frontend pages exist but still render demo data — they are **not yet
-connected to the API**. Wiring them to real endpoints (and removing every
-hardcoded number) is Phase 1 of the rebuild. Login is a demo entry point;
-authentication and roles arrive in Phase 3.
+The frontend is connected to the real API (`frontend/js/config.js` sets
+`API_BASE`): upload, records, record detail with the original document,
+review queue, dashboard and analytics all show live backend data, with
+honest empty/error states. Login is still a demo entry point;
+authentication and roles arrive in Phase 3, and the map page stays empty
+until records carry coordinates (Phase 4).
 
 ## Tests & benchmarks
 

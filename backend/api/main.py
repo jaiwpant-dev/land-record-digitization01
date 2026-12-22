@@ -3,8 +3,9 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from api.routes.health import router as health_router
 from api.routes.records import router as records_router
@@ -38,6 +39,24 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
     app.state.record_processing_service = RecordProcessingService(app.state.land_record_service)
     app.include_router(health_router)
     app.include_router(records_router, prefix="/api/v1")
+
+    @app.get("/api/v1/stats", summary="Real dashboard statistics")
+    async def record_stats():
+        return await app.state.land_record_service.stats()
+
+    @app.get("/api/v1/documents/{filename}", include_in_schema=False)
+    async def serve_document(filename: str) -> FileResponse:
+        """Serve a retained original document for officer review."""
+        from api.services.record_processing_service import document_storage_dir
+
+        # Only our generated names (<uuid>.<ext>) are servable; no traversal.
+        if Path(filename).name != filename or Path(filename).suffix.casefold() not in {".png", ".jpg", ".jpeg"}:
+            raise HTTPException(status_code=404, detail="Document not found")
+        path = document_storage_dir() / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Document not found")
+        return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
+
     return app
 
 

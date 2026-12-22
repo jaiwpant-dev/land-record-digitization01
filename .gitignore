@@ -34,3 +34,4 @@ Thumbs.db
 
 # Separate backend project (historical ignore)
 official-portal/
+backend/data/

@@ -2,13 +2,15 @@
 
 from uuid import UUID
 
-from api.repositories.land_records import SupabaseLandRecordRepository
-from api.schemas.records import LandRecordCreate, LandRecordRead, LandRecordUpdate
+from collections import Counter
+
+from api.repositories.land_records import default_repository
+from api.schemas.records import LandRecordCreate, LandRecordRead, LandRecordUpdate, StatsResponse
 
 
 class LandRecordService:
-    def __init__(self, repository: SupabaseLandRecordRepository | None = None) -> None:
-        self._repository = repository or SupabaseLandRecordRepository()
+    def __init__(self, repository=None) -> None:
+        self._repository = repository or default_repository()
 
     async def create(self, record: LandRecordCreate) -> LandRecordRead:
         row = await self._repository.create(record.model_dump(mode="json", exclude_none=True))
@@ -27,3 +29,17 @@ class LandRecordService:
 
     async def delete(self, record_id: str | int | UUID) -> None:
         await self._repository.delete(str(record_id))
+
+
+    async def stats(self) -> StatsResponse:
+        rows = await self._repository.stats_rows()
+        confidences = [
+            float(row["overall_confidence"]) for row in rows
+            if row.get("overall_confidence") is not None
+        ]
+        return StatsResponse(
+            total_records=len(rows),
+            by_status=dict(Counter(row.get("status") or "unknown" for row in rows)),
+            by_language=dict(Counter(row.get("language") or "unknown" for row in rows)),
+            average_confidence=round(sum(confidences) / len(confidences), 2) if confidences else None,
+        )

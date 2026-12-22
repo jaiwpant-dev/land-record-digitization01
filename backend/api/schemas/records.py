@@ -1,4 +1,4 @@
-"""Public schemas for persisted land records."""
+"""Public schemas for persisted land records (schema v2)."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 class _LandRecordFields(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    document_id: str | None = Field(default=None, max_length=100)
     document_url: str | None = Field(default=None, max_length=2048)
+    language: str | None = Field(default=None, max_length=10)
     owner_name: str | None = Field(default=None, max_length=500)
     father_name: str | None = Field(default=None, max_length=500)
     district: str | None = Field(default=None, max_length=255)
@@ -20,7 +22,6 @@ class _LandRecordFields(BaseModel):
     khata_number: str | None = Field(default=None, max_length=100)
     khasra_number: str | None = Field(default=None, max_length=100)
     area: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=4)
-    land_area: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=4)
     area_unit: str | None = Field(default=None, max_length=50)
     land_type: str | None = Field(default=None, max_length=100)
     record_date: str | None = Field(default=None, max_length=50)
@@ -28,7 +29,11 @@ class _LandRecordFields(BaseModel):
     validation_status: str | None = Field(default=None, max_length=50)
     validation_result: dict[str, Any] | None = None
     confidence: dict[str, Any] | None = None
+    overall_confidence: float | None = Field(default=None, ge=0, le=100)
     processing_status: str | None = Field(default=None, max_length=50)
+    raw_ocr_text: str | None = None
+    extracted_data: dict[str, Any] | None = None
+    normalized_data: dict[str, Any] | None = None
 
 
 class LandRecordCreate(_LandRecordFields):
@@ -49,3 +54,10 @@ class LandRecordRead(_LandRecordFields):
 
 class RecordListResponse(BaseModel):
     records: list[LandRecordRead]
+
+
+class StatsResponse(BaseModel):
+    total_records: int
+    by_status: dict[str, int]
+    by_language: dict[str, int]
+    average_confidence: float | None

@@ -19,7 +19,10 @@ class BengaliLanguageTests(unittest.TestCase):
         sample = PROJECT_ROOT / "sample_documents" / "synthetic_bengali_land_record.png"
         result = process_land_record_document(str(sample), language="ben")
 
-        self.assertEqual(result["status"], "complete")
+        # Extraction works, but overall confidence is low (<60), so the
+        # confidence gate routes it to human review instead of "complete".
+        self.assertEqual(result["status"], "needs_review")
+        self.assertIn("low_confidence", result["review_reasons"])
         self.assertEqual(result["normalized_data"]["owner_name"], "অনির্বাণ দত্ত")
         self.assertEqual(result["normalized_data"]["tehsil"], "কৃষ্ণনগর")
         self.assertTrue(result["validation"]["is_valid"])
@@ -39,7 +42,7 @@ class BengaliLanguageTests(unittest.TestCase):
             data={"language": "ben"},
         )
         payload = response.json()["pipeline"]
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 422)  # low confidence -> review
         self.assertEqual(payload["normalized_data"]["owner_name"], "অনির্বাণ দত্ত")
         self.assertIn("confidence", payload)
 
