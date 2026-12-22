@@ -106,6 +106,15 @@ class RecordProcessingService:
             public_result.setdefault("review_reasons", []).append("duplicate_suspected")
             public_result["duplicate_of"] = record_data.duplicate_of
         try:
+            await self._record_service.create_document({
+                "id": document_id,
+                "filename": document.filename or stored_name,
+                "storage_path": stored_name,
+                "media_type": document.content_type,
+                "size_bytes": len(content),
+                "language": effective_language,
+                "uploaded_by": actor,
+            })
             record = await self._record_service.create(record_data)
         except PersistenceConfigurationError:
             return {

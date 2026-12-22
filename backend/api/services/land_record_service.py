@@ -15,6 +15,11 @@ class LandRecordService:
     def __init__(self, repository=None) -> None:
         self._repository = repository or default_repository()
 
+    async def create_document(self, document: dict) -> None:
+        create = getattr(self._repository, "create_document", None)
+        if create is not None:
+            await create(document)
+
     async def create(self, record: LandRecordCreate) -> LandRecordRead:
         row = await self._repository.create(record.model_dump(mode="json", exclude_none=True))
         return LandRecordRead.model_validate(row)

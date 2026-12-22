@@ -168,6 +168,11 @@ class SupabaseLandRecordRepository:
             return []
         return await self._request("GET", params=params)
 
+    async def create_document(self, document: dict[str, Any]) -> None:
+        # land_records.document_id is a foreign key to documents(id), so the
+        # document row must exist before the record is inserted.
+        await self._request("POST", json=document, table="documents")
+
     async def audit_insert(self, entry: dict[str, Any]) -> None:
         await self._request("POST", json=entry, table="audit_log")
 
@@ -210,6 +215,12 @@ class SqliteLandRecordRepository:
             for name in RECORD_COLUMNS:
                 if name not in existing:
                     conn.execute(f"ALTER TABLE land_records ADD COLUMN {name} TEXT")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS documents ("
+                "id TEXT PRIMARY KEY, filename TEXT NOT NULL, storage_path TEXT, "
+                "media_type TEXT, size_bytes INTEGER, page_count INTEGER, "
+                "language TEXT, uploaded_by TEXT, created_at TEXT NOT NULL)"
+            )
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS audit_log ("
                 "id TEXT PRIMARY KEY, record_id TEXT, actor TEXT, action TEXT NOT NULL, "
@@ -308,6 +319,25 @@ class SqliteLandRecordRepository:
                 values,
             ).fetchall()
         return [dict(row) for row in rows]
+
+    async def create_document(self, document: dict[str, Any]) -> None:
+        row = {
+            "id": document["id"],
+            "filename": document.get("filename") or "document",
+            "storage_path": document.get("storage_path"),
+            "media_type": document.get("media_type"),
+            "size_bytes": document.get("size_bytes"),
+            "page_count": document.get("page_count"),
+            "language": document.get("language"),
+            "uploaded_by": document.get("uploaded_by"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        with self._connect() as conn:
+            conn.execute(
+                f"INSERT OR IGNORE INTO documents ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
 
     async def audit_insert(self, entry: dict[str, Any]) -> None:
         row = {
