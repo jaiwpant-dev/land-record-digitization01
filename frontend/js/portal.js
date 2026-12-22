@@ -275,7 +275,7 @@
       const records = await fetchRecords(100);
       const located = records.filter((r) => r.latitude != null && r.longitude != null);
       window.__located = located;
-      return title('Land Map', 'Coordinates wale records OpenStreetMap par. Coordinates officer review mein set hote hain.') +
+      return title('Land Map', 'Coordinates wale records map par. Coordinates officer review mein set hote hain.') +
         `<article class="card"><p>${located.length} of ${records.length} record(s) ke coordinates hain.</p>
           <div id="map" style="height:480px;border-radius:12px;z-index:0"></div>
           ${located.length ? '' : '<p>Abhi kisi record ke coordinates nahi hain — record detail page par review mein latitude/longitude bharo.</p>'}
@@ -483,6 +483,9 @@
         attribution: 'Tiles &copy; Esri — Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012',
         maxZoom: 18,
       }).addTo(map);
+      // Container size settles after shell render; without this, grey
+      // un-tiled margins remain around the tile layer.
+      setTimeout(() => map.invalidateSize(), 200);
       for (const r of located) {
         L.marker([r.latitude, r.longitude]).addTo(map)
           .bindPopup(`<b>${esc(r.owner_name || 'Record')}</b><br>${esc(r.village || '')} · Khasra ${esc(r.khasra_number || '')}<br><a href="ocr.html?id=${esc(r.id)}">Review</a>`);
