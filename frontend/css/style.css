@@ -156,3 +156,5 @@ input:focus,select:focus,textarea:focus{background:#fff}
 .doc-preview{border-radius:14px;box-shadow:var(--shadow-sm)}
 #map{box-shadow:var(--shadow-sm);border:1px solid var(--line)}
 @media(max-width:700px){.login-copy h1{font-size:38px}.page-title h1{font-size:26px}.login-panel{padding:30px}}
+aside .nav-link{text-decoration:none}
+.table table{min-width:560px}
