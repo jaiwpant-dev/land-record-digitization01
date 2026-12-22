@@ -5,9 +5,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from api.auth import Viewer
+from api.repositories.land_records import PersistenceError
 from api.routes.health import router as health_router
 from api.security import RateLimitMiddleware, SecurityHeadersMiddleware
 from api.routes.records import router as records_router
@@ -42,6 +44,10 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
+    @app.exception_handler(PersistenceError)
+    async def persistence_error_handler(request: Request, exc: PersistenceError):
+        return JSONResponse(status_code=502, content={"detail": "Database request failed"})
+
     app.state.land_record_service = land_record_service or LandRecordService()
     app.state.record_processing_service = RecordProcessingService(app.state.land_record_service)
     app.include_router(health_router)
