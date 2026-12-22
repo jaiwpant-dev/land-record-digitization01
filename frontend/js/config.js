@@ -1,6 +1,8 @@
-// Backend API location. For the Vercel deployment, replace the localhost
-// fallback below with the Render backend URL (https://land-record-api.onrender.com
-// or your service URL), or set localStorage 'landRecordApiBase' in the
-// browser console for a quick override.
+// Backend API location. Local development talks to the local backend;
+// the deployed frontend talks to the Render backend. Override anytime via
+// localStorage 'landRecordApiBase' in the browser console.
 window.API_BASE =
-  localStorage.getItem('landRecordApiBase') || 'http://127.0.0.1:8000';
+  localStorage.getItem('landRecordApiBase') ||
+  (['localhost', '127.0.0.1'].includes(location.hostname)
+    ? 'http://127.0.0.1:8000'
+    : 'https://land-record-api-52zd.onrender.com');
