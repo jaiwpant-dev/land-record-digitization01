@@ -1,0 +1,30 @@
+# Render Blueprint: backend API (Docker) for the land record system.
+# Deploy via Render dashboard -> New -> Blueprint -> select this repo.
+# Secret values (sync: false) are entered in the Render dashboard only,
+# never committed. See docs/DEPLOYMENT.md for the full walkthrough.
+services:
+  - type: web
+    name: land-record-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      # Supabase (records persistence; without these the API falls back to
+      # ephemeral local SQLite, which is lost on every restart).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # API-key RBAC: key:role:actor,... (viewer/officer/admin).
+      - key: LAND_RECORD_API_KEYS
+        sync: false
+      # Frontend origin(s) allowed by CORS, e.g. https://your-app.vercel.app
+      - key: LAND_RECORD_API_CORS_ORIGINS
+        sync: false
+      # Fail closed if keys are missing; hide interactive API docs.
+      - key: LAND_RECORD_REQUIRE_AUTH
+        value: "1"
+      - key: LAND_RECORD_DISABLE_DOCS
+        value: "1"

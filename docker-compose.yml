@@ -11,6 +11,10 @@ services:
       # RBAC keys: key:role:actor,... (viewer/officer/admin).
       # Empty = open demo mode. Set before any real deployment.
       LAND_RECORD_API_KEYS: ${LAND_RECORD_API_KEYS:-}
+      LAND_RECORD_REQUIRE_AUTH: ${LAND_RECORD_REQUIRE_AUTH:-}
+      LAND_RECORD_DISABLE_DOCS: ${LAND_RECORD_DISABLE_DOCS:-}
+      LAND_RECORD_RATE_LIMIT_PER_MINUTE: ${LAND_RECORD_RATE_LIMIT_PER_MINUTE:-300}
+      LAND_RECORD_UPLOAD_RATE_LIMIT_PER_MINUTE: ${LAND_RECORD_UPLOAD_RATE_LIMIT_PER_MINUTE:-30}
     volumes:
       # Persist SQLite DB + retained original documents across restarts.
       - land-record-data:/app/data
