@@ -6,7 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 
 from api.repositories.land_records import PersistenceConfigurationError, PersistenceError, RecordNotFoundError
-from api.schemas.records import LandRecordCreate, LandRecordRead, LandRecordUpdate, RecordListResponse
+from api.auth import Admin, Officer, Viewer
+from api.schemas.records import AuditListResponse, LandRecordCreate, LandRecordRead, LandRecordUpdate, RecordListResponse, ReviewRequest
 from api.services.land_record_service import LandRecordService
 from api.services.record_processing_service import RecordProcessingService
 
@@ -51,10 +52,10 @@ def _pipeline_http_status(processed: dict[str, object]) -> int:
 
 
 @router.post("/process", status_code=status.HTTP_201_CREATED, summary="Process and persist a land-record document")
-async def process_document(service: ProcessingService, response: Response, document: UploadFile = File(...), language: str = Form("eng")) -> dict[str, object]:
+async def process_document(service: ProcessingService, response: Response, actor: Officer, document: UploadFile = File(...), language: str = Form("eng")) -> dict[str, object]:
     """Run the existing OCR pipeline and persist its structured land-record output."""
     try:
-        processed = await service.process(document, language=language)
+        processed = await service.process(document, language=language, actor=actor.name)
         response.status_code = _pipeline_http_status(processed)
         return processed
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
@@ -62,7 +63,7 @@ async def process_document(service: ProcessingService, response: Response, docum
 
 
 @router.post("", response_model=LandRecordRead, status_code=status.HTTP_201_CREATED, summary="Persist a land record")
-async def create_record(record: LandRecordCreate, service: RecordService) -> LandRecordRead:
+async def create_record(record: LandRecordCreate, service: RecordService, actor: Officer) -> LandRecordRead:
     try:
         return await service.create(record)
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
@@ -70,7 +71,7 @@ async def create_record(record: LandRecordCreate, service: RecordService) -> Lan
 
 
 @router.get("", response_model=RecordListResponse, summary="List persisted land records")
-async def list_records(service: RecordService, limit: Annotated[int, Query(ge=1, le=100)] = 50, offset: Annotated[int, Query(ge=0)] = 0) -> RecordListResponse:
+async def list_records(service: RecordService, actor: Viewer, limit: Annotated[int, Query(ge=1, le=100)] = 50, offset: Annotated[int, Query(ge=0)] = 0) -> RecordListResponse:
     try:
         return RecordListResponse(records=await service.list(limit=limit, offset=offset))
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
@@ -78,7 +79,7 @@ async def list_records(service: RecordService, limit: Annotated[int, Query(ge=1,
 
 
 @router.get("/{record_id}", response_model=LandRecordRead, summary="Retrieve one persisted land record")
-async def get_record(record_id: str, service: RecordService) -> LandRecordRead:
+async def get_record(record_id: str, service: RecordService, actor: Viewer) -> LandRecordRead:
     try:
         return await service.get(record_id)
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
@@ -86,7 +87,7 @@ async def get_record(record_id: str, service: RecordService) -> LandRecordRead:
 
 
 @router.patch("/{record_id}", response_model=LandRecordRead, summary="Update a persisted land record")
-async def update_record(record_id: str, record: LandRecordUpdate, service: RecordService) -> LandRecordRead:
+async def update_record(record_id: str, record: LandRecordUpdate, service: RecordService, actor: Officer) -> LandRecordRead:
     if not record.model_fields_set:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="At least one field must be supplied")
     try:
@@ -96,8 +97,25 @@ async def update_record(record_id: str, record: LandRecordUpdate, service: Recor
 
 
 @router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete a persisted land record")
-async def delete_record(record_id: str, service: RecordService) -> None:
+async def delete_record(record_id: str, service: RecordService, actor: Admin) -> None:
     try:
-        await service.delete(record_id)
+        await service.delete(record_id, actor=actor.name)
+    except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
+        raise _database_error(exc) from exc
+
+
+@router.post("/{record_id}/review", response_model=LandRecordRead, summary="Officer review: correct fields, approve or reject")
+async def review_record(record_id: str, review: ReviewRequest, service: RecordService, actor: Officer) -> LandRecordRead:
+    try:
+        return await service.review(record_id, review, actor=actor.name)
+    except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
+        raise _database_error(exc) from exc
+
+
+@router.get("/{record_id}/audit", response_model=AuditListResponse, summary="Audit trail for one record")
+async def record_audit(record_id: str, service: RecordService, actor: Viewer) -> AuditListResponse:
+    try:
+        await service.get(record_id)
+        return AuditListResponse(entries=await service.audit_trail(record_id))
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
         raise _database_error(exc) from exc

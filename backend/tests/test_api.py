@@ -24,6 +24,12 @@ class FakeRecordService:
     def __init__(self) -> None:
         self.created = []
 
+    async def find_duplicates(self, identity):
+        return []
+
+    async def audit(self, *args, **kwargs):
+        return None
+
     async def create(self, record):
         self.created.append(record)
         return LandRecordRead(

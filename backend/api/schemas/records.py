@@ -31,6 +31,10 @@ class _LandRecordFields(BaseModel):
     confidence: dict[str, Any] | None = None
     overall_confidence: float | None = Field(default=None, ge=0, le=100)
     processing_status: str | None = Field(default=None, max_length=50)
+    duplicate_of: str | None = Field(default=None, max_length=100)
+    reviewed_by: str | None = Field(default=None, max_length=255)
+    reviewed_at: str | None = Field(default=None, max_length=50)
+    corrections: dict[str, Any] | None = None
     raw_ocr_text: str | None = None
     extracted_data: dict[str, Any] | None = None
     normalized_data: dict[str, Any] | None = None
@@ -61,3 +65,25 @@ class StatsResponse(BaseModel):
     by_status: dict[str, int]
     by_language: dict[str, int]
     average_confidence: float | None
+
+
+class ReviewRequest(BaseModel):
+    """Officer review: optional field corrections plus a decision."""
+
+    action: str = Field(pattern="^(approve|reject)$")
+    corrections: dict[str, Any] = Field(default_factory=dict)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AuditEntry(BaseModel):
+    id: str
+    record_id: str | None = None
+    actor: str | None = None
+    action: str
+    old_value: dict[str, Any] | None = None
+    new_value: dict[str, Any] | None = None
+    created_at: str
+
+
+class AuditListResponse(BaseModel):
+    entries: list[AuditEntry]

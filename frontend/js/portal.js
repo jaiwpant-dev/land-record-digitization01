@@ -7,7 +7,9 @@
 (() => {
   const API = () => window.API_BASE || 'http://127.0.0.1:8000';
 
-  async function api(path, options) {
+  async function api(path, options = {}) {
+    const key = localStorage.getItem('landRecordApiKey');
+    options.headers = { ...(options.headers || {}), ...(key ? { 'X-API-Key': key } : {}) };
     const response = await fetch(API() + path, options);
     let body = null;
     try { body = await response.json(); } catch (e) { /* non-JSON */ }
@@ -29,6 +31,7 @@
       complete: ['Verified', 'verified'],
       needs_review: ['Needs review', 'warning'],
       failed: ['Failed', 'error'],
+      rejected: ['Rejected', 'error'],
     };
     const [label, cls] = map[status] || [status || 'Unknown', 'warning'];
     return `<span class="status ${cls}">● ${esc(label)}</span>`;
@@ -156,6 +159,8 @@
         ['Uploaded', fmtDate(r.created_at)],
       ];
       const validationErrors = r.validation_result?.errors || [];
+      const { body: audit } = await api(`/api/v1/records/${encodeURIComponent(id)}/audit`);
+      window.__record = r;
       return title('Record Detail', `Status: ${r.status || 'unknown'}`,
           `<button class="primary" onclick="go('validation.html')">Review queue</button>`) +
         `<section class="grid">
@@ -165,10 +170,22 @@
           <article class="card"><h2>Extracted fields</h2>
             <div class="field-grid">${fields.map(([label, value]) =>
               `<label>${esc(label)}<input value="${esc(value ?? '—')}" readonly></label>`).join('')}</div>
-            <p>${statusBadge(r.status)}</p>
+            <p>${statusBadge(r.status)}${r.duplicate_of ? ' <span class="status warning">● Possible duplicate of ' + esc(r.duplicate_of.slice(0, 8)) + '</span>' : ''}</p>
+            ${r.reviewed_by ? `<p>Reviewed by ${esc(r.reviewed_by)} · ${fmtDate(r.reviewed_at)}</p>` : ''}
             ${validationErrors.length ? `<h3>Validation issues</h3><ul>${validationErrors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>Validation issues: none</p>'}
           </article>
         </section>
+        <article class="card"><h2>Officer review</h2>
+          <p>Fields correct karke approve karo, ya record reject karo. Har action audit trail mein save hota hai.</p>
+          <div class="field-grid">${[['owner_name','Owner'],['father_name','Father'],['district','District'],['tehsil','Tehsil'],['village','Village'],['khata_number','Khata No'],['khasra_number','Khasra No'],['land_type','Land type']].map(([field, label]) =>
+            `<label>${label}<input id="review-${field}" value="${esc(r[field] ?? '')}"></label>`).join('')}</div>
+          <button class="primary" onclick="submitReview('approve')">Correct &amp; Approve</button>
+          <button onclick="submitReview('reject')">Reject</button>
+          <p id="reviewError" class="error-text"></p>
+        </article>
+        <article class="card"><h2>Audit trail</h2>
+          ${(audit?.entries || []).map((e) => `<p><b>${esc(e.action)}</b> · ${esc(e.actor || 'system')} · ${fmtDate(e.created_at)}${e.new_value ? ' · ' + esc(JSON.stringify(e.new_value)) : ''}</p>`).join('') || '<p>Abhi koi audit entry nahi.</p>'}
+        </article>
         <article class="card"><h2>Raw OCR text</h2><pre class="raw-text">${esc(r.raw_ocr_text || '(koi text extract nahi hua)')}</pre></article>`;
     },
 
@@ -237,15 +254,20 @@
     },
 
     users() {
-      return title('Users & Roles', 'Login aur role-based access Phase 3 mein aayega.') +
-        emptyCard('Abhi available nahi', 'Authentication implement nahi hua hai, isliye user list bhi nahi hai.');
+      return title('Users & Roles', 'API-key based role access.') +
+        `<article class="card"><h2>Roles</h2>
+          <p><b>viewer</b> — records/stats/audit dekh sakta hai</p>
+          <p><b>officer</b> — upload + review (correct/approve/reject)</p>
+          <p><b>admin</b> — delete bhi kar sakta hai</p>
+          <p>Keys backend environment mein <code>LAND_RECORD_API_KEYS=key:role:actor</code> format mein set hoti hain. Apni key Settings page par daalo. Keys set na hon to open demo mode chalta hai — real deployment se pehle keys zaroor set karo.</p></article>`;
     },
 
     settings() {
       return title('Settings', 'Backend connection.') +
         `<article class="card"><label>API base URL<input id="apiBase" value="${esc(API())}"></label>
+          <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer/admin key, agar backend par set hai"></label>
           <button class="primary" onclick="saveApiBase()">Save</button>
-          <p>Badalne par page reload hoga. Default: http://127.0.0.1:8000</p></article>`;
+          <p>Badalne par page reload hoga. Default API: http://127.0.0.1:8000. Keys backend par LAND_RECORD_API_KEYS se set hoti hain; bina keys ke demo mode chalta hai.</p></article>`;
     },
 
     processing() {
@@ -315,8 +337,31 @@
     URL.revokeObjectURL(link.href);
   };
 
+  window.submitReview = async (action) => {
+    const record = window.__record;
+    if (!record) return;
+    const corrections = {};
+    for (const field of ['owner_name','father_name','district','tehsil','village','khata_number','khasra_number','land_type']) {
+      const value = document.getElementById('review-' + field).value.trim();
+      if (value !== String(record[field] ?? '')) corrections[field] = value;
+    }
+    const { status, body } = await api(`/api/v1/records/${record.id}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, corrections }),
+    });
+    if (status === 200) {
+      toast(action === 'approve' ? 'Record approved.' : 'Record rejected.');
+      setTimeout(() => location.reload(), 600);
+    } else {
+      document.getElementById('reviewError').textContent =
+        `Review fail hua (HTTP ${status}): ${body?.detail || 'officer API key chahiye ho sakti hai — Settings dekho'}`;
+    }
+  };
+
   window.saveApiBase = () => {
     localStorage.setItem('landRecordApiBase', document.getElementById('apiBase').value.trim());
+    localStorage.setItem('landRecordApiKey', document.getElementById('apiKey').value.trim());
     location.reload();
   };
 

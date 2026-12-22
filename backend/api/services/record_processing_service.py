@@ -40,7 +40,7 @@ class RecordProcessingService:
     def __init__(self, record_service: LandRecordService) -> None:
         self._record_service = record_service
 
-    async def process(self, document: UploadFile, language: str = "eng") -> dict[str, Any]:
+    async def process(self, document: UploadFile, language: str = "eng", actor: str = "system") -> dict[str, Any]:
         if not document.filename:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A document filename is required")
 
@@ -89,6 +89,22 @@ class RecordProcessingService:
             result, document_id=document_id, document_url=document_url,
             language=effective_language,
         )
+
+        # Duplicate detection: same parcel identity as an existing record
+        # routes this upload to review instead of silently double-counting.
+        duplicates = await self._record_service.find_duplicates({
+            "district": record_data.district, "tehsil": record_data.tehsil,
+            "village": record_data.village, "khata_number": record_data.khata_number,
+            "khasra_number": record_data.khasra_number,
+        })
+        if duplicates and record_data.status != "failed":
+            record_data.duplicate_of = str(duplicates[0]["id"])
+            if record_data.status == "complete":
+                record_data.status = "needs_review"
+                record_data.validation_status = "needs_review"
+                public_result["status"] = "needs_review"
+            public_result.setdefault("review_reasons", []).append("duplicate_suspected")
+            public_result["duplicate_of"] = record_data.duplicate_of
         try:
             record = await self._record_service.create(record_data)
         except PersistenceConfigurationError:
@@ -103,6 +119,11 @@ class RecordProcessingService:
                 "record": None,
                 "persistence_error": "Database request failed; the OCR result was not saved.",
             }
+        await self._record_service.audit(
+            str(record.id), actor, "processed",
+            new_value={"status": record.status, "language": effective_language,
+                       "duplicate_of": record_data.duplicate_of},
+        )
         return {"pipeline": public_result, "record": record, "persistence_error": None}
 
     @staticmethod

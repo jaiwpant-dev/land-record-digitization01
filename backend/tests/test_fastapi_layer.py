@@ -1,5 +1,7 @@
 """Contract tests for the isolated FastAPI integration boundary."""
 
+from __future__ import annotations
+
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -41,6 +43,18 @@ class MemoryRecordRepository:
         row.update(values)
         row["updated_at"] = datetime.now(timezone.utc).isoformat()
         return row
+
+    async def find_duplicates(self, identity: dict) -> list[dict]:
+        return []
+
+    async def audit_insert(self, entry: dict) -> None:
+        return None
+
+    async def audit_list(self, record_id: str) -> list[dict]:
+        return []
+
+    async def stats_rows(self) -> list[dict]:
+        return []
 
     async def delete(self, record_id: str) -> None:
         await self.get(record_id)

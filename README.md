@@ -95,6 +95,8 @@ Frontend is static: serve `frontend/` with any static server, e.g.
 | `DELETE /api/v1/records/{id}` | Delete a record |
 | `GET /api/v1/stats` | Real counts by status/language + average confidence |
 | `GET /api/v1/documents/{filename}` | Retained original document (for review) |
+| `POST /api/v1/records/{id}/review` | Officer review: field corrections + approve/reject |
+| `GET /api/v1/records/{id}/audit` | Audit trail for one record |
 
 Status codes for processing: `201` processed + saved, `200` processed but
 not saved (database unavailable — the OCR result is still returned),
@@ -125,13 +127,28 @@ exactly the schema-v2 columns (`RECORD_COLUMNS` in
 `api/repositories/land_records.py`); a contract test keeps that list in sync
 with the migrations so fields can never be silently dropped again.
 
+## Duplicate detection, review, audit, RBAC
+
+- Uploading a parcel whose district/tehsil/village/khata/khasra match an
+  existing record flags it `duplicate_suspected`, links `duplicate_of`,
+  and routes it to review instead of double-counting.
+- Officers correct fields and approve/reject from the record detail page;
+  corrections (old → new), reviewer, and timestamp are stored, and every
+  action lands in the audit trail (`processed`, `approved`, `rejected`,
+  `deleted`).
+- Access control is API-key based: set
+  `LAND_RECORD_API_KEYS=key:role:actor,...` with roles `viewer` (read),
+  `officer` (upload/review), `admin` (delete), and send `X-API-Key`.
+  Without keys the API runs in open demo mode — set keys before any real
+  deployment. Supabase Auth integration is future work.
+
 ## Frontend status (honest)
 
 The frontend is connected to the real API (`frontend/js/config.js` sets
 `API_BASE`): upload, records, record detail with the original document,
 review queue, dashboard and analytics all show live backend data, with
-honest empty/error states. Login is still a demo entry point;
-authentication and roles arrive in Phase 3, and the map page stays empty
+honest empty/error states. The record detail page is the review workspace
+(editable fields, approve/reject, audit trail). The map page stays empty
 until records carry coordinates (Phase 4).
 
 ## Tests & benchmarks

@@ -29,9 +29,13 @@ RECORD_COLUMNS = (
     "record_date", "status", "validation_status", "validation_result",
     "confidence", "overall_confidence", "processing_status",
     "raw_ocr_text", "extracted_data", "normalized_data",
+    "duplicate_of", "reviewed_by", "reviewed_at", "corrections",
 )
 
-JSON_COLUMNS = {"validation_result", "confidence", "extracted_data", "normalized_data"}
+# Parcel identity used for duplicate detection.
+PARCEL_IDENTITY_FIELDS = ("district", "tehsil", "village", "khata_number", "khasra_number")
+
+JSON_COLUMNS = {"validation_result", "confidence", "extracted_data", "normalized_data", "corrections"}
 
 
 class PersistenceConfigurationError(RuntimeError):
@@ -82,12 +86,13 @@ class SupabaseLandRecordRepository:
 
     async def _request(
         self, method: str, *, params: Mapping[str, str] | None = None, json: dict[str, Any] | None = None,
-        return_representation: bool = False,
+        return_representation: bool = False, table: str | None = None,
     ) -> list[dict[str, Any]]:
         headers = self._headers(return_representation=return_representation)
+        endpoint = f"{self._url}/rest/v1/{table}" if table else self._endpoint
         try:
             async with httpx.AsyncClient(timeout=10.0, transport=self._transport) as client:
-                response = await client.request(method, self._endpoint, headers=headers, params=params, json=json)
+                response = await client.request(method, endpoint, headers=headers, params=params, json=json)
         except httpx.HTTPError as exc:
             raise PersistenceError("Database request failed") from exc
 
@@ -137,6 +142,24 @@ class SupabaseLandRecordRepository:
             "GET", params={"select": "status,language,overall_confidence", "limit": "10000"}
         )
 
+    async def find_duplicates(self, identity: dict[str, Any]) -> list[dict[str, Any]]:
+        params = {"select": "id,owner_name,status,created_at", "limit": "10"}
+        for field in PARCEL_IDENTITY_FIELDS:
+            if identity.get(field):
+                params[field] = f"ilike.{identity[field]}"
+        if len(params) <= 2:
+            return []
+        return await self._request("GET", params=params)
+
+    async def audit_insert(self, entry: dict[str, Any]) -> None:
+        await self._request("POST", json=entry, table="audit_log")
+
+    async def audit_list(self, record_id: str) -> list[dict[str, Any]]:
+        return await self._request(
+            "GET", table="audit_log",
+            params={"record_id": f"eq.{record_id}", "order": "created_at.asc", "select": "*"},
+        )
+
 
 class SqliteLandRecordRepository:
     """Local-first persistence so the system works end-to-end without Supabase.
@@ -164,6 +187,16 @@ class SqliteLandRecordRepository:
             conn.execute(
                 f"CREATE TABLE IF NOT EXISTS land_records ("
                 f"id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, {columns})"
+            )
+            # Local migration: add columns introduced after first creation.
+            existing = {row[1] for row in conn.execute("PRAGMA table_info(land_records)")}
+            for name in RECORD_COLUMNS:
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE land_records ADD COLUMN {name} TEXT")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS audit_log ("
+                "id TEXT PRIMARY KEY, record_id TEXT, actor TEXT, action TEXT NOT NULL, "
+                "old_value TEXT, new_value TEXT, created_at TEXT NOT NULL)"
             )
 
     @staticmethod
@@ -242,6 +275,56 @@ class SqliteLandRecordRepository:
                 "SELECT status, language, overall_confidence FROM land_records"
             ).fetchall()
         return [self._decode(row) for row in rows]
+
+    async def find_duplicates(self, identity: dict[str, Any]) -> list[dict[str, Any]]:
+        clauses, values = [], []
+        for field in PARCEL_IDENTITY_FIELDS:
+            if identity.get(field):
+                clauses.append(f"LOWER({field}) = LOWER(?)")
+                values.append(str(identity[field]))
+        if not clauses:
+            return []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, owner_name, status, created_at FROM land_records WHERE "
+                + " AND ".join(clauses) + " ORDER BY created_at ASC LIMIT 10",
+                values,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    async def audit_insert(self, entry: dict[str, Any]) -> None:
+        row = {
+            "id": str(uuid.uuid4()),
+            "record_id": entry.get("record_id"),
+            "actor": entry.get("actor"),
+            "action": entry["action"],
+            "old_value": json.dumps(entry["old_value"], ensure_ascii=False) if entry.get("old_value") else None,
+            "new_value": json.dumps(entry["new_value"], ensure_ascii=False) if entry.get("new_value") else None,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        with self._connect() as conn:
+            conn.execute(
+                f"INSERT INTO audit_log ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
+                list(row.values()),
+            )
+
+    async def audit_list(self, record_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_log WHERE record_id = ? ORDER BY created_at ASC",
+                (record_id,),
+            ).fetchall()
+        entries = []
+        for row in rows:
+            entry = dict(row)
+            for key in ("old_value", "new_value"):
+                if isinstance(entry.get(key), str):
+                    try:
+                        entry[key] = json.loads(entry[key])
+                    except json.JSONDecodeError:
+                        pass
+            entries.append(entry)
+        return entries
 
 
 def default_repository():

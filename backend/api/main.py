@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from api.auth import Viewer
 from api.routes.health import router as health_router
 from api.routes.records import router as records_router
 from api.services.land_record_service import LandRecordService
@@ -41,11 +42,11 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
     app.include_router(records_router, prefix="/api/v1")
 
     @app.get("/api/v1/stats", summary="Real dashboard statistics")
-    async def record_stats():
+    async def record_stats(actor: Viewer):
         return await app.state.land_record_service.stats()
 
     @app.get("/api/v1/documents/{filename}", include_in_schema=False)
-    async def serve_document(filename: str) -> FileResponse:
+    async def serve_document(filename: str, actor: Viewer) -> FileResponse:
         """Serve a retained original document for officer review."""
         from api.services.record_processing_service import document_storage_dir
 
