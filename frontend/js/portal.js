@@ -463,8 +463,12 @@
     const load = () => {
       const center = located.length ? [located[0].latitude, located[0].longitude] : [21.15, 79.09];
       const map = L.map(el).setView(center, located.length ? 12 : 5);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
+      // CARTO basemaps: OSM's own tile servers block apps without a proper
+      // referrer/usage compliance (403 "Access blocked" seen live).
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 20,
       }).addTo(map);
       for (const r of located) {
         L.marker([r.latitude, r.longitude]).addTo(map)
