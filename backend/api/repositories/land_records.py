@@ -76,7 +76,13 @@ class SupabaseLandRecordRepository:
             raise PersistenceConfigurationError(
                 "Database persistence is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
             )
-        headers = {"apikey": self._key, "Authorization": f"Bearer {self._key}"}
+        headers = {"apikey": self._key}
+        # Legacy service_role keys are JWTs and also go in Authorization.
+        # New sb_secret_/sb_publishable_ keys are not JWTs: sending them as
+        # a Bearer token makes PostgREST reject the request, so they are
+        # sent only as the apikey header.
+        if not self._key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {self._key}"
         if return_representation:
             headers["Prefer"] = "return=representation"
         return headers

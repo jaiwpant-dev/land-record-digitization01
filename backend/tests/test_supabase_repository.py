@@ -47,3 +47,20 @@ class SupabaseRepositoryTests(unittest.TestCase):
         self.assertEqual(json.loads(requests[0].content), {"owner_name": "Asha Devi"})
         self.assertEqual(requests[0].headers["apikey"], "server-key")
         self.assertEqual(requests[3].headers["prefer"], "return=representation")
+
+
+class SupabaseKeyHeaderTests(unittest.TestCase):
+    def test_new_secret_key_sent_only_as_apikey(self) -> None:
+        repository = SupabaseLandRecordRepository(
+            url="https://project.supabase.co", key="sb_secret_example"
+        )
+        headers = repository._headers()
+        self.assertEqual(headers["apikey"], "sb_secret_example")
+        self.assertNotIn("Authorization", headers)
+
+    def test_legacy_jwt_key_sent_as_bearer_too(self) -> None:
+        repository = SupabaseLandRecordRepository(
+            url="https://project.supabase.co", key="eyJhbGciOiJIUzI1NiJ9.example"
+        )
+        headers = repository._headers()
+        self.assertEqual(headers["Authorization"], "Bearer eyJhbGciOiJIUzI1NiJ9.example")
