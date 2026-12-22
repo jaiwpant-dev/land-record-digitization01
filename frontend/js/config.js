@@ -15,3 +15,8 @@
       ? 'http://127.0.0.1:8000'
       : 'https://land-record-api-52zd.onrender.com');
 })();
+
+// Public demo viewer key (read-only): visitors can see dashboard/records
+// without entering a key. Upload/review still need an officer key saved
+// in Settings. This key only grants viewer access.
+window.DEFAULT_API_KEY = 'RjfnwkP6E88Z8YKST8UD0tCJHZpjVSuY';

@@ -8,7 +8,7 @@
   const API = () => window.API_BASE || 'http://127.0.0.1:8000';
 
   async function api(path, options = {}) {
-    const key = localStorage.getItem('landRecordApiKey');
+    const key = localStorage.getItem('landRecordApiKey') || window.DEFAULT_API_KEY;
     options.headers = { ...(options.headers || {}), ...(key ? { 'X-API-Key': key } : {}) };
     // Free-tier backend can take ~60s to wake; without a timeout the page
     // looks blank/hung. Fail with a clear message instead.
@@ -294,7 +294,7 @@
     settings() {
       return title('Settings', 'Backend connection.') +
         `<article class="card"><label>API base URL<input id="apiBase" value="${esc(API())}"></label>
-          <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer/admin key, agar backend par set hai"></label>
+          <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer key upload/review ke liye (khali = public viewer)"></label>
           <button class="primary" onclick="saveApiBase()">Save</button>
           <p>Badalne par page reload hoga. Default API: http://127.0.0.1:8000. Keys backend par LAND_RECORD_API_KEYS se set hoti hain; bina keys ke demo mode chalta hai.</p></article>`;
     },
