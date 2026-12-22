@@ -11,3 +11,6 @@ header{left:0;right:0}aside{left:0}
    every workspace page looks blank (content hidden underneath). */
 .content{margin-left:270px;padding:112px 42px 45px;max-width:1700px}
 @media(max-width:700px){.content{margin:0;padding:86px 15px 30px}}
+
+/* Records table: allow horizontal scroll inside the card on narrow screens */
+.table{overflow-x:auto}.table table{min-width:640px}

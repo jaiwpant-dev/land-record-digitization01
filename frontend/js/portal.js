@@ -477,12 +477,11 @@
     const load = () => {
       const center = located.length ? [located[0].latitude, located[0].longitude] : [21.15, 79.09];
       const map = L.map(el).setView(center, located.length ? 12 : 5);
-      // CARTO basemaps: OSM's own tile servers block apps without a proper
-      // referrer/usage compliance (403 "Access blocked" seen live).
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 20,
+      // Esri World Street Map tiles: OSM tile servers 403-block this app
+      // and CARTO now requires an API key (both seen live).
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri — Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012',
+        maxZoom: 18,
       }).addTo(map);
       for (const r of located) {
         L.marker([r.latitude, r.longitude]).addTo(map)
