@@ -41,3 +41,24 @@ input:focus,select:focus,textarea:focus{border-color:#1769aa;box-shadow:0 0 0 3p
 ::-webkit-scrollbar-thumb{background:#c3d2de;border-radius:6px;border:2px solid #f4f7fa}
 ::-webkit-scrollbar-track{background:transparent}
 @media(max-width:700px){aside{width:260px}}
+
+/* ---- Interactive polish ---- */
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.content>*{animation:fadeUp .35s ease both}
+.content>*:nth-child(2){animation-delay:.05s}
+.content>*:nth-child(3){animation-delay:.1s}
+.metric{cursor:default}
+.metric:hover{transform:translateY(-3px)}
+.metric b{font-size:30px}
+.dropzone{transition:border-color .15s,background .15s}
+.dropzone:hover,.dropzone.dragover{border-color:#1769aa;background:#eef6fc}
+.skeleton{height:14px;border-radius:7px;margin:12px 0;background:linear-gradient(90deg,#e6edf3 25%,#f4f8fb 50%,#e6edf3 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+.skeleton-title{height:22px;width:45%}
+.skeleton.short{width:65%}
+@keyframes shimmer{to{background-position:-200% 0}}
+.loading-note{color:#637a90;font-size:13px}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:#f2f8fc}
+.bar i{transition:width .6s ease}
+.nav-link{transition:background .15s,color .15s,padding-left .15s}
+.nav-link:hover{padding-left:17px}
