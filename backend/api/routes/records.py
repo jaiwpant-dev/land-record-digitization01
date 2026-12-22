@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 
 from api.repositories.land_records import PersistenceConfigurationError, PersistenceError, RecordNotFoundError
 from api.schemas.records import LandRecordCreate, LandRecordRead, LandRecordUpdate, RecordListResponse
@@ -35,22 +35,27 @@ def _database_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Database request failed")
 
 
-def _pipeline_http_status(result: dict[str, object]) -> int:
+def _pipeline_http_status(processed: dict[str, object]) -> int:
+    result = processed.get("pipeline") if isinstance(processed.get("pipeline"), dict) else {}
     if result.get("status") == "complete":
-        return status.HTTP_201_CREATED
+        # 201 only when a record was actually persisted; a processed-but-
+        # unsaved result (database unavailable) is a plain 200.
+        return status.HTTP_201_CREATED if processed.get("record") is not None else status.HTTP_200_OK
     if result.get("status") == "needs_review":
         return status.HTTP_422_UNPROCESSABLE_CONTENT
     errors = result.get("errors")
     stage = errors[0].get("stage") if isinstance(errors, list) and errors and isinstance(errors[0], dict) else None
+    if stage in {"upload", "ingestion"}:
+        return status.HTTP_400_BAD_REQUEST
     return status.HTTP_502_BAD_GATEWAY if stage == "ocr" else status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 @router.post("/process", status_code=status.HTTP_201_CREATED, summary="Process and persist a land-record document")
-async def process_document(service: ProcessingService, response: Response, document: UploadFile = File(...)) -> dict[str, object]:
+async def process_document(service: ProcessingService, response: Response, document: UploadFile = File(...), language: str = Form("eng")) -> dict[str, object]:
     """Run the existing OCR pipeline and persist its structured land-record output."""
     try:
-        processed = await service.process(document)
-        response.status_code = _pipeline_http_status(processed["pipeline"])
+        processed = await service.process(document, language=language)
+        response.status_code = _pipeline_http_status(processed)
         return processed
     except (PersistenceConfigurationError, PersistenceError, RecordNotFoundError) as exc:
         raise _database_error(exc) from exc

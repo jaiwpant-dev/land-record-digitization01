@@ -1,8 +1,4 @@
-"""Public schemas for persisted land records.
-
-These models intentionally describe record persistence only.  They do not
-depend on, invoke, or expose the OCR pipeline.
-"""
+"""Public schemas for persisted land records."""
 
 from datetime import datetime
 from decimal import Decimal

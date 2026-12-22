@@ -1,116 +1,128 @@
 # Intelligent Land Record Digitization & Validation System
 
-Land-record OCR baseline using Tesseract.
+SIH26018 — OCR-based digitization of scanned land records (English / Hindi /
+Bengali), with structured field extraction, validation, and confidence
+scoring. This README describes what the code actually does today; the
+[rebuild plan](https://github.com/jaiwpant-dev/land-record-digitization01)
+phases describe where it is going.
 
-## Scope
+## Architecture
 
-The implemented single-record pipeline is:
+One backend, one frontend.
 
 ```
-document ingestion -> Tesseract raw text + word confidence -> strict field extraction -> normalization -> validation -> field confidence
+frontend/   Static pages (single UI layer: js/portal.js)
+backend/
+  api/      FastAPI app — the only backend
+    routes/       /health, /api/v1/records/*
+    services/     record CRUD + document processing bridge
+    repositories/ Supabase/PostgREST adapter
+    schemas/      request/response models
+  app/
+    services/     OCR pipeline layers (see below)
+    tessdata/     bundled Hindi/Bengali Tesseract data
+  benchmarks/     ground-truth OCR benchmarks + reports
+  tests/          unittest suite
+  supabase/       SQL migrations
 ```
 
-`app.services.ocr_pipeline_service.process_land_record_image()` is the
-integration entry point. Its result retains `raw_ocr_text`, the extracted
-source fields, normalized fields (including `original_values`), and separate
-validation findings, raw word-confidence evidence, and derived field confidence.
-Invalid or incomplete data is returned as a structured
-failure/review result; it is never repaired silently.
+### OCR pipeline
 
-Field confidence is explainable: it uses the character-weighted mean of
-matched Tesseract TSV word confidences, multiplied by the fraction of
-source-value tokens with usable TSV confidence matched in order, then by a
-validation multiplier (1.00 valid, 0.95 warning, 0.60 invalid). Scores are
-bounded to 0-100 and missing TSV confidence remains unavailable rather than
-being guessed. Each field
-retains its matched TSV word rows. The record score is available only if every
-supported field has a score; it is the mean of field scores capped by the
-weakest field, so partial or invalid fields cannot make a record appear highly
-reliable. Levels are high at 85+, medium at
-60–84.99, and low below 60.
-
-Dependencies:
-
-- `pytesseract`
-- `Pillow`
-- `pdf2image`
-
-The OCR pipeline remains separate from persistence.  The FastAPI record API
-can persist records independently through Supabase/PostgreSQL; it does not call
-or alter OCR processing.
-
-## FastAPI record persistence
-
-Apply [`supabase/migrations/0001_create_land_records.sql`](supabase/migrations/0001_create_land_records.sql)
-to the target Supabase project, then configure `SUPABASE_URL` and the
-server-only `SUPABASE_SERVICE_ROLE_KEY` (see `.env.example`). The API uses the
-Supabase PostgREST endpoint through an adapter/repository layer; no database
-queries live in routes.
-
-For production, enter `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the
-comma-separated `LAND_RECORD_API_CORS_ORIGINS` in the hosting platform's secret
-or environment settings. Do not commit `.env`. Start the ASGI application with
-the platform port and public interface, for example:
-
-```powershell
-uvicorn api.main:app --host 0.0.0.0 --port $env:PORT
+```
+document ingestion → CV preprocessing → Tesseract OCR (text + word confidence)
+→ field extraction → normalization → validation → field confidence
 ```
 
-The independent persistence endpoints are:
+- Ingestion accepts JPG/JPEG/PNG up to 20 MiB and verifies the file
+  signature matches the extension. **PDF is not supported yet** (Phase 2).
+- Extraction currently expects nine labelled fields (Owner Name, Father
+  Name, District, Tehsil, Village, Khata No, Khasra No, Area, Land Type).
+  Hindi/Bengali *values* work; Hindi/Bengali *labels* do not yet (Phase 2).
+- Original values and raw OCR text are preserved; nothing is silently
+  repaired. Invalid data comes back as a structured `needs_review` /
+  `failed` result with the stage that failed.
+- Field confidence is explainable: character-weighted Tesseract word
+  confidence × token coverage × validation multiplier, bounded 0–100.
 
-- `POST /api/v1/records` — create a land record
-- `GET /api/v1/records` — list records (`limit`, `offset`)
-- `GET /api/v1/records/{record_id}` — retrieve one record
-- `PATCH /api/v1/records/{record_id}` — update record fields
+## Run it
 
-Records include document URLs, ownership and location fields, land identifiers
-and area, plus validation, confidence, and processing-state data. Missing
-Supabase configuration returns `503`; absent records return `404`.
+### Docker (recommended)
 
-## HTTP API
-
-The Flask application factory is `app.api:create_app`. Start it with:
-
-```powershell
-flask --app app.api run
+```bash
+docker compose up --build
+# backend:  http://localhost:8000/health
+# frontend: http://localhost:5500
 ```
 
-`POST /api/v1/land-records/ocr` accepts `multipart/form-data` with a required
-`document` file field. PNG, JPG, and JPEG uploads enter the existing full
-document pipeline: ingestion, CV preprocessing, OCR, extraction,
-normalization, validation, and confidence scoring. The JSON response is the
-existing structured pipeline result, including OCR word evidence, validation
-field reasons, normalized `original_values`, field confidence, and overall
-confidence. The API removes the internal temporary `source_path` and reports
-the submitted filename instead.
+The backend image installs the Tesseract engine plus Hindi/Bengali language
+packs — `pytesseract` alone is only a wrapper and OCR fails without the
+binary.
 
-Successful complete processing returns `200`; validation review results return
-`422`; malformed/empty/unsupported uploads return `400`; an upload over the
-limit returns `413`; and OCR failures return `502`. Uploaded bytes are streamed
-into a per-request temporary directory and deleted after processing. CORS is
-not enabled because no frontend origin is currently configured. Set
-`LAND_RECORD_MAX_UPLOAD_BYTES` only to impose a stricter limit than the
-existing 20 MiB ingestion limit.
+### Local Python
 
-## Document ingestion
+```bash
+# 1. Install Tesseract with Hindi/Bengali packs (OS package manager), e.g.
+#    sudo apt install tesseract-ocr tesseract-ocr-hin tesseract-ocr-ben
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn api.main:app --reload --port 8000
+```
 
-`app.services.document_ingestion_service.ingest_document()` is Layer 1. It
-accepts local JPG, JPEG, and PNG files up to 20 MiB, verifies that the file is
-regular, non-empty, readable, and has an extension matching its file signature.
-It returns metadata only and never copies or modifies document bytes.
+Frontend is static: serve `frontend/` with any static server, e.g.
+`python -m http.server 5500 --directory frontend`.
 
-`app.services.ocr_pipeline_service.process_land_record_document()` is the
-document-level entry point; it performs ingestion, then conservative CV
-preprocessing, before the existing image OCR pipeline. PDF ingestion is intentionally unsupported because the current OCR
-pipeline accepts a single image only; PDF rendering and multi-page handling are
-future work, not CV preprocessing in this layer.
+## API
 
-## CV preprocessing
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | Liveness check |
+| `POST /api/v1/records/process` | Upload a document (`document` file + optional `language`: `eng`/`hin`/`ben`), run OCR, persist the record. Returns `{pipeline, record, persistence_error}` |
+| `POST /api/v1/records` | Create a record directly |
+| `GET /api/v1/records` | List records (`limit`, `offset`) |
+| `GET /api/v1/records/{id}` | Get one record |
+| `PATCH /api/v1/records/{id}` | Update record fields |
+| `DELETE /api/v1/records/{id}` | Delete a record |
 
-`app.services.preprocessing_service.preprocess_image()` creates a temporary
-PNG derivative and leaves the ingested source byte-for-byte unchanged. It
-always applies grayscale and conditionally applies EXIF orientation correction,
-upscaling below 1200 pixels wide, isolated impulse-noise removal, contrast
-enhancement, Otsu binarization, and a conservative projection-based deskew.
-The document pipeline deletes the temporary derivative after OCR and returns
-only preprocessing metadata.
+Status codes for processing: `201` processed + saved, `200` processed but
+not saved (database unavailable — the OCR result is still returned),
+`422` needs review, `400` bad upload/language, `413` too large,
+`502` OCR engine failure.
+
+## Persistence (Supabase)
+
+Apply `backend/supabase/migrations/0001_create_land_records.sql` to your
+Supabase project, then set:
+
+```bash
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<server-only key, never commit>
+LAND_RECORD_API_CORS_ORIGINS=http://localhost:5500
+```
+
+Without these, record endpoints return `503` and document processing still
+returns the OCR result with `record: null` and a `persistence_error` note.
+
+> Known issue being fixed in Phase 1: the repository still maps payloads to
+> an older column set (`land_area`/`status`/`record_date`) that does not
+> match the shipped migration, so some fields are dropped on save. Schema
+> v2 aligns code and database.
+
+## Frontend status (honest)
+
+The frontend pages exist but still render demo data — they are **not yet
+connected to the API**. Wiring them to real endpoints (and removing every
+hardcoded number) is Phase 1 of the rebuild. Login is a demo entry point;
+authentication and roles arrive in Phase 3.
+
+## Tests & benchmarks
+
+```bash
+cd backend
+python -m unittest discover -s tests
+```
+
+Benchmarks live in `backend/benchmarks/` with reports in `backend/reports/`.
+Headline numbers: 100% field extraction on 4 synthetic documents; ~48.6%
+character error rate on real noisy forms (FUNSD); Hindi word benchmark is
+weak. Synthetic results are a baseline, not a production accuracy claim.

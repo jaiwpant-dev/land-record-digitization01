@@ -1,4 +1,4 @@
-"""FastAPI application factory for isolated record persistence and OCR boundaries."""
+"""FastAPI application factory — the one and only backend."""
 
 import os
 from pathlib import Path
@@ -22,7 +22,7 @@ def create_app(*, land_record_service: LandRecordService | None = None) -> FastA
     app = FastAPI(
         title="Land Record API",
         version="1.0.0",
-        description="Integration boundary for the existing land-record pipeline and future persistence layer.",
+        description="Upload land-record documents for OCR digitization, validation, and persistence.",
         docs_url="/docs",
         openapi_url="/openapi.json",
     )

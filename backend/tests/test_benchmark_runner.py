@@ -8,13 +8,35 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from werkzeug.serving import make_server
+import uvicorn
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.api import create_app
+from api.main import create_app
 from benchmarks.run_benchmark import _evaluation_normalize, levenshtein_distance, run, word_error_distance
+from tests.test_api import FakeRecordService
+
+
+class RunningServer:
+    """Serve the FastAPI app on an ephemeral port for the benchmark runner."""
+
+    def __enter__(self) -> str:
+        config = uvicorn.Config(
+            create_app(land_record_service=FakeRecordService()),
+            host="127.0.0.1", port=0, log_level="error",
+        )
+        self.server = uvicorn.Server(config)
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.thread.start()
+        while not self.server.started:
+            pass
+        port = self.server.servers[0].sockets[0].getsockname()[1]
+        return f"http://127.0.0.1:{port}/api/v1/records/process"
+
+    def __exit__(self, *exc) -> None:
+        self.server.should_exit = True
+        self.thread.join(timeout=5)
 
 
 SAMPLE_IMAGE = PROJECT_ROOT / "sample_documents" / "sample_land_record.png"
@@ -64,21 +86,15 @@ class BenchmarkRunnerTests(unittest.TestCase):
         self.assertEqual(levenshtein_distance("", "abc"), 3)
 
     def test_runner_posts_manifest_image_to_http_endpoint_and_aggregates_metrics(self) -> None:
-        with patch("app.api.process_land_record_document", return_value=completed_result()):
-            server = make_server("127.0.0.1", 0, create_app({"TESTING": True}))
-            thread = threading.Thread(target=server.serve_forever)
-            thread.start()
-            try:
+        with patch("api.services.record_processing_service.process_land_record_document", return_value=completed_result()):
+            with RunningServer() as endpoint:
                 with tempfile.TemporaryDirectory() as directory:
                     manifest_path = Path(directory) / "manifest.json"
                     manifest_path.write_text(json.dumps({
                         "dataset": {"name": "test", "license": "CC BY 4.0", "source_url": "https://example.test"},
                         "samples": [{"id": "one", "image": str(SAMPLE_IMAGE), "ground_truth": GROUND_TRUTH}],
                     }), encoding="utf-8")
-                    report = run(manifest_path, f"http://127.0.0.1:{server.server_port}/api/v1/land-records/ocr", 10)
-            finally:
-                server.shutdown()
-                thread.join()
+                    report = run(manifest_path, endpoint, 10)
 
         self.assertEqual(report["evaluated_images"], 1)
         self.assertEqual(report["extraction_success_rate"], 1.0)
@@ -93,21 +109,15 @@ class BenchmarkRunnerTests(unittest.TestCase):
     def test_field_extraction_reports_documented_normalized_match_without_repairing_values(self) -> None:
         result = completed_result()
         result["normalized_data"]["owner_name"] = "  rahul   kumar  "
-        with patch("app.api.process_land_record_document", return_value=result):
-            server = make_server("127.0.0.1", 0, create_app({"TESTING": True}))
-            thread = threading.Thread(target=server.serve_forever)
-            thread.start()
-            try:
+        with patch("api.services.record_processing_service.process_land_record_document", return_value=result):
+            with RunningServer() as endpoint:
                 with tempfile.TemporaryDirectory() as directory:
                     manifest_path = Path(directory) / "manifest.json"
                     manifest_path.write_text(json.dumps({
                         "dataset": {"name": "test"},
                         "samples": [{"id": "one", "image": str(SAMPLE_IMAGE), "ground_truth": GROUND_TRUTH}],
                     }), encoding="utf-8")
-                    report = run(manifest_path, f"http://127.0.0.1:{server.server_port}/api/v1/land-records/ocr", 10)
-            finally:
-                server.shutdown()
-                thread.join()
+                    report = run(manifest_path, endpoint, 10)
 
         owner = report["field_metrics"]["owner_name"]
         self.assertEqual(owner["raw_exact_match_rate"], 0.0)
@@ -142,11 +152,8 @@ class BenchmarkRunnerTests(unittest.TestCase):
         ])
 
     def test_generic_ocr_mode_scores_raw_ocr_without_claiming_field_accuracy(self) -> None:
-        with patch("app.api.process_land_record_document", return_value=generic_ocr_result()):
-            server = make_server("127.0.0.1", 0, create_app({"TESTING": True}))
-            thread = threading.Thread(target=server.serve_forever)
-            thread.start()
-            try:
+        with patch("api.services.record_processing_service.process_land_record_document", return_value=generic_ocr_result()):
+            with RunningServer() as endpoint:
                 with tempfile.TemporaryDirectory() as directory:
                     manifest_path = Path(directory) / "manifest.json"
                     manifest_path.write_text(json.dumps({
@@ -154,10 +161,7 @@ class BenchmarkRunnerTests(unittest.TestCase):
                         "dataset": {"name": "test"},
                         "samples": [{"id": "hindi-word", "image": str(SAMPLE_IMAGE), "ground_truth": "नमस्ते"}],
                     }), encoding="utf-8")
-                    report = run(manifest_path, f"http://127.0.0.1:{server.server_port}/api/v1/land-records/ocr", 10)
-            finally:
-                server.shutdown()
-                thread.join()
+                    report = run(manifest_path, endpoint, 10)
 
         self.assertEqual(report["exact_match_rate"], 1.0)
         self.assertEqual(report["character_error_rate"], 0.0)

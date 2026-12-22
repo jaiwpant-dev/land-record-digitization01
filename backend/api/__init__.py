@@ -1,1 +1,1 @@
-"""Standalone FastAPI boundary for future OCR and persistence integration."""
+"""FastAPI application: the single backend for OCR processing and records."""

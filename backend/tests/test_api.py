@@ -1,6 +1,5 @@
-"""HTTP integration tests for the upload adapter around the existing pipeline."""
+"""HTTP integration tests for the single FastAPI document-processing endpoint."""
 
-import io
 import sys
 import unittest
 from pathlib import Path
@@ -9,11 +8,30 @@ from unittest.mock import patch
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.api import create_app
+from fastapi.testclient import TestClient
+
+from api.main import create_app
+from api.schemas.records import LandRecordRead
 
 
 SAMPLE_IMAGE = PROJECT_ROOT / "sample_documents" / "sample_land_record.png"
-ENDPOINT = "/api/v1/land-records/ocr"
+ENDPOINT = "/api/v1/records/process"
+
+
+class FakeRecordService:
+    """In-memory stand-in for the Supabase-backed service."""
+
+    def __init__(self) -> None:
+        self.created = []
+
+    async def create(self, record):
+        self.created.append(record)
+        return LandRecordRead(
+            id="00000000-0000-0000-0000-000000000001",
+            created_at="2026-12-22T00:00:00Z",
+            updated_at="2026-12-22T00:00:00Z",
+            **record.model_dump(mode="json"),
+        )
 
 
 def pipeline_failure(stage: str, message: str = "forced failure") -> dict:
@@ -27,110 +45,100 @@ def pipeline_failure(stage: str, message: str = "forced failure") -> dict:
         "confidence": None,
         "errors": [{"stage": stage, "message": message}],
         "document": None,
+        "preprocessing": None,
     }
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.app = create_app({"TESTING": True})
-        self.client = self.app.test_client()
+        self.service = FakeRecordService()
+        self.client = TestClient(create_app(land_record_service=self.service), raise_server_exceptions=False)
 
-    def post(self, payload: bytes, filename: str):
+    def post(self, payload: bytes, filename: str, **form):
         return self.client.post(
             ENDPOINT,
-            data={"document": (io.BytesIO(payload), filename)},
-            content_type="multipart/form-data",
+            files={"document": (filename, payload, "application/octet-stream")},
+            data=form,
         )
 
-    def test_application_starts_and_real_sample_completes_full_pipeline(self) -> None:
+    def test_real_sample_completes_full_pipeline_and_persists(self) -> None:
         response = self.post(SAMPLE_IMAGE.read_bytes(), "land-record.png")
-        payload = response.get_json()
+        payload = response.json()
+        pipeline = payload["pipeline"]
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(payload["status"], "complete")
-        self.assertEqual(payload["document"]["filename"], "land-record.png")
-        self.assertNotIn("source_path", payload["document"])
-        self.assertEqual(payload["extracted_data"]["Khata No"], "KH-1001")
-        self.assertTrue(payload["validation"]["is_valid"])
-        self.assertIsNotNone(payload["confidence"]["fields"]["khata_number"]["ocr_confidence"])
-        self.assertIsNotNone(payload["confidence"]["overall_confidence"])
-        self.assertTrue(payload["ocr_word_confidences"])
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(pipeline["status"], "complete")
+        self.assertEqual(pipeline["document"]["filename"], "land-record.png")
+        self.assertNotIn("source_path", pipeline["document"])
+        self.assertEqual(pipeline["extracted_data"]["Khata No"], "KH-1001")
+        self.assertTrue(pipeline["validation"]["is_valid"])
+        self.assertIsNotNone(pipeline["confidence"]["fields"]["khata_number"]["ocr_confidence"])
+        self.assertTrue(pipeline["ocr_word_confidences"])
+        self.assertEqual(payload["record"]["khata_number"], "KH-1001")
+        self.assertIsNone(payload["persistence_error"])
+        self.assertEqual(len(self.service.created), 1)
 
-    def test_missing_or_empty_upload_returns_a_structured_client_error(self) -> None:
-        missing = self.client.post(ENDPOINT, data={}, content_type="multipart/form-data")
-        empty = self.post(b"", "empty.png")
+    def test_missing_upload_is_a_client_error(self) -> None:
+        response = self.client.post(ENDPOINT, data={})
+        self.assertEqual(response.status_code, 422)  # FastAPI request validation
 
-        self.assertEqual(missing.status_code, 400)
-        self.assertEqual(missing.get_json()["errors"][0]["stage"], "upload")
-        self.assertEqual(empty.status_code, 400)
-        self.assertEqual(empty.get_json()["errors"][0]["stage"], "ingestion")
+    def test_empty_upload_is_rejected_by_ingestion(self) -> None:
+        response = self.post(b"", "empty.png")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["pipeline"]["errors"][0]["stage"], "ingestion")
 
     def test_unsupported_file_type_is_rejected_before_pipeline_processing(self) -> None:
-        response = self.post(b"%PDF-1.7", "record.pdf")
-
+        with patch("api.services.record_processing_service.process_land_record_document") as pipeline:
+            response = self.post(b"%PDF-1.7", "record.pdf")
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["errors"][0]["stage"], "upload")
-
-    def test_extension_signature_mismatch_is_rejected_by_existing_ingestion(self) -> None:
-        response = self.post(b"\xff\xd8\xff\xe0jpeg-content", "record.png")
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["errors"][0]["stage"], "ingestion")
-
-    def test_oversized_upload_is_rejected_without_calling_pipeline(self) -> None:
-        app = create_app({"TESTING": True, "MAX_UPLOAD_BYTES": 4, "MAX_CONTENT_LENGTH": 1024 * 1024})
-        with patch("app.api.process_land_record_document") as pipeline:
-            response = app.test_client().post(
-                ENDPOINT,
-                data={"document": (io.BytesIO(b"12345"), "record.png")},
-                content_type="multipart/form-data",
-            )
-
-        self.assertEqual(response.status_code, 413)
-        self.assertEqual(response.get_json()["errors"][0]["stage"], "upload")
         pipeline.assert_not_called()
 
-    def test_corrupt_image_reaches_existing_pipeline_and_returns_failure(self) -> None:
-        response = self.post(b"\x89PNG\r\n\x1a\nnot-a-real-png", "corrupt.png")
-        payload = response.get_json()
+    def test_unsupported_language_is_rejected_before_pipeline_processing(self) -> None:
+        with patch("api.services.record_processing_service.process_land_record_document") as pipeline:
+            response = self.post(SAMPLE_IMAGE.read_bytes(), "land-record.png", language="urd")
+        self.assertEqual(response.status_code, 400)
+        pipeline.assert_not_called()
 
+    def test_extension_signature_mismatch_is_rejected_by_ingestion(self) -> None:
+        response = self.post(b"\xff\xd8\xff\xe0jpeg-content", "record.png")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["pipeline"]["errors"][0]["stage"], "ingestion")
+
+    def test_corrupt_image_returns_structured_pipeline_failure(self) -> None:
+        response = self.post(b"\x89PNG\r\n\x1a\nnot-a-real-png", "corrupt.png")
+        payload = response.json()
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(payload["status"], "failed")
-        self.assertEqual(payload["errors"][0]["stage"], "preprocessing")
+        self.assertEqual(payload["pipeline"]["status"], "failed")
+        self.assertEqual(payload["pipeline"]["errors"][0]["stage"], "preprocessing")
+        self.assertIsNone(payload["record"])
 
     def test_ocr_failure_is_returned_as_a_gateway_error(self) -> None:
-        processed_paths = []
-
-        def ocr_failure(path: str):
-            processed_paths.append(Path(path))
-            self.assertTrue(Path(path).is_file())
-            return pipeline_failure("ocr")
-
-        with patch("app.api.process_land_record_document", side_effect=ocr_failure):
+        with patch(
+            "api.services.record_processing_service.process_land_record_document",
+            return_value=pipeline_failure("ocr"),
+        ):
             response = self.post(SAMPLE_IMAGE.read_bytes(), "land-record.png")
-
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.get_json()["errors"][0]["stage"], "ocr")
-        self.assertEqual(len(processed_paths), 1)
-        self.assertFalse(processed_paths[0].exists())
-        self.assertFalse(processed_paths[0].parent.exists())
+        self.assertEqual(response.json()["pipeline"]["errors"][0]["stage"], "ocr")
 
-    def test_needs_review_validation_result_returns_422_unchanged(self) -> None:
+    def test_needs_review_result_returns_422_and_is_still_persisted(self) -> None:
         result = {
             **pipeline_failure("validation", "khata_number has an invalid format"),
             "status": "needs_review",
+            "normalized_data": {"khata_number": "101"},
             "validation": {"is_valid": False, "field_results": {"khata_number": {"status": "invalid"}}},
-            "confidence": {"overall_confidence": 54.0, "fields": {"khata_number": {"final_confidence": 54.0}}},
+            "confidence": {"overall": {"confidence": 54.0}},
             "errors": [],
         }
-        with patch("app.api.process_land_record_document", return_value=result):
+        with patch(
+            "api.services.record_processing_service.process_land_record_document",
+            return_value=result,
+        ):
             response = self.post(SAMPLE_IMAGE.read_bytes(), "land-record.png")
-
+        payload = response.json()
         self.assertEqual(response.status_code, 422)
-        payload = response.get_json()
-        self.assertEqual(payload["status"], "needs_review")
-        self.assertFalse(payload["validation"]["is_valid"])
-        self.assertEqual(payload["confidence"]["overall_confidence"], 54.0)
+        self.assertEqual(payload["pipeline"]["status"], "needs_review")
+        self.assertIsNotNone(payload["record"])
 
 
 if __name__ == "__main__":
