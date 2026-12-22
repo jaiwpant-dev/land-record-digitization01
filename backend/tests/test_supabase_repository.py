@@ -64,3 +64,22 @@ class SupabaseKeyHeaderTests(unittest.TestCase):
         )
         headers = repository._headers()
         self.assertEqual(headers["Authorization"], "Bearer eyJhbGciOiJIUzI1NiJ9.example")
+
+
+class SupabaseDocumentRowTests(unittest.TestCase):
+    def test_create_document_posts_to_documents_table(self) -> None:
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(201, json=[])
+
+        repository = SupabaseLandRecordRepository(
+            url="https://project.supabase.co", key="sb_secret_example",
+            transport=httpx.MockTransport(handler),
+        )
+        asyncio.run(repository.create_document(
+            {"id": "2c8ca35e-eda7-432c-ab9d-315f0ee34743", "filename": "x.png"}
+        ))
+        self.assertEqual(requests[0].method, "POST")
+        self.assertEqual(requests[0].url.path, "/rest/v1/documents")
