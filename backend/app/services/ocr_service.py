@@ -11,6 +11,8 @@ from PIL import Image, UnidentifiedImageError
 # spelling it out makes the production behaviour stable across installations.
 OCR_LANGUAGE = "eng"
 SUPPORTED_OCR_LANGUAGES = {"eng", "ben", "hin"}
+# "auto" tries each supported language and keeps the best extraction.
+AUTO_LANGUAGE = "auto"
 PROJECT_TESSDATA_DIR = Path(__file__).resolve().parents[1] / "tessdata"
 OCR_CONFIG = "--oem 3 --psm 3"
 # A hung OCR process must become a reportable OCR failure instead of blocking a
@@ -70,6 +72,24 @@ def _ocr_arguments(language: str) -> tuple[str, str]:
 	return (language, OCR_CONFIG) if language == "eng" else (f"eng+{language}", f"{OCR_CONFIG} --tessdata-dir {PROJECT_TESSDATA_DIR.as_posix()}")
 
 
+def _reconstruct_text(words: list[dict[str, object]]) -> str:
+    """Rebuild line-structured text from TSV words (single OCR pass).
+
+    Words are grouped by Tesseract's own block/paragraph/line numbering, so
+    the label/value line structure extraction relies on is preserved without
+    running OCR a second time for plain text.
+    """
+    lines: dict[tuple, list[str]] = {}
+    order: list[tuple] = []
+    for word in words:
+        key = (word.get("page_num"), word.get("block_num"), word.get("par_num"), word.get("line_num"))
+        if key not in lines:
+            lines[key] = []
+            order.append(key)
+        lines[key].append(str(word["text"]))
+    return "\n".join(" ".join(lines[key]) for key in order)
+
+
 def extract_text_from_image(image_path: str, language: str = OCR_LANGUAGE) -> str:
 	"""Extract raw English text from a JPG or PNG image without rewriting it."""
 	path = Path(image_path)
@@ -105,27 +125,18 @@ def extract_ocr_result_from_image(image_path: str, language: str = OCR_LANGUAGE)
 		with Image.open(path) as image:
 			image.load()
 			ocr_language, config = _ocr_arguments(language)
-			# Preserve the engine's Unicode and whitespace exactly.  The pipeline
-			# performs its own non-destructive empty-output check before extraction.
-			raw_text = pytesseract.image_to_string(
-				image, lang=ocr_language, config=config, timeout=OCR_TIMEOUT_SECONDS
+			# One OCR pass: TSV gives both the words (with confidence) and,
+			# via line reconstruction, the raw text. Running image_to_string
+			# as well would double OCR time for the same evidence.
+			data = pytesseract.image_to_data(
+				image,
+				lang=ocr_language,
+				config=config,
+				output_type=pytesseract.Output.DICT,
+				timeout=OCR_TIMEOUT_SECONDS,
 			)
-			try:
-				data = pytesseract.image_to_data(
-					image,
-					lang=ocr_language,
-					config=config,
-					output_type=pytesseract.Output.DICT,
-					timeout=OCR_TIMEOUT_SECONDS,
-				)
-				words = _word_confidences(data)
-			except (pytesseract.TesseractError, RuntimeError) as exc:
-				# Text is primary source evidence.  Preserve it if TSV generation
-				# fails rather than replacing it with an empty string upstream.
-				raise OcrProcessingError(
-					f"Tesseract TSV confidence extraction failed for image: {path}", raw_text
-				) from exc
-			return {"raw_text": raw_text, "word_confidences": words}
+			words = _word_confidences(data)
+			return {"raw_text": _reconstruct_text(words), "word_confidences": words}
 	except pytesseract.TesseractNotFoundError as exc:
 		raise RuntimeError(
 			"Tesseract OCR is not available. Install Tesseract and ensure it is on PATH."

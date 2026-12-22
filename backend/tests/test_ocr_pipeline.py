@@ -36,18 +36,22 @@ class OcrPipelineTests(unittest.TestCase):
     def test_normal_document_runs_through_validation(self) -> None:
         result = process_raw_ocr_text(SAMPLE_LAYOUT_TEXT)
 
-        self.assertEqual(result["status"], "complete")
+        # No OCR word confidences were supplied, so the confidence gate
+        # sends even a formally valid record to human review.
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["review_reasons"], ["confidence_unavailable"])
         self.assertEqual(result["extracted_data"]["Owner Name"], "Rahul Kumar")
         self.assertEqual(result["normalized_data"]["original_values"]["owner_name"], "Rahul Kumar")
         self.assertTrue(result["validation"]["is_valid"])
 
-    def test_missing_fields_is_a_structured_extraction_failure(self) -> None:
+    def test_missing_fields_yield_partial_record_for_review(self) -> None:
         result = process_raw_ocr_text(SAMPLE_LAYOUT_TEXT.replace("Village:\n", ""))
 
-        self.assertEqual(result["status"], "failed")
-        self.assertEqual(result["errors"][0]["stage"], "extraction")
-        self.assertIn("Village", result["errors"][0]["message"])
-        self.assertIsNone(result["normalized_data"])
+        # Partial extraction: found fields survive, missing ones are listed
+        # and the record goes to review instead of failing outright.
+        self.assertEqual(result["status"], "needs_review")
+        self.assertIn("Village", result["missing_fields"])
+        self.assertIsNotNone(result["normalized_data"])
 
     def test_ocr_identifier_mistake_is_preserved_and_flagged(self) -> None:
         raw_text = SAMPLE_LAYOUT_TEXT.replace("KH-1001", "KH-I00I")

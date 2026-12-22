@@ -1,5 +1,7 @@
 """Contract tests for the isolated FastAPI integration boundary."""
 
+from __future__ import annotations
+
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -42,6 +44,18 @@ class MemoryRecordRepository:
         row["updated_at"] = datetime.now(timezone.utc).isoformat()
         return row
 
+    async def find_duplicates(self, identity: dict) -> list[dict]:
+        return []
+
+    async def audit_insert(self, entry: dict) -> None:
+        return None
+
+    async def audit_list(self, record_id: str) -> list[dict]:
+        return []
+
+    async def stats_rows(self) -> list[dict]:
+        return []
+
     async def delete(self, record_id: str) -> None:
         await self.get(record_id)
         del self.rows[record_id]
@@ -62,11 +76,13 @@ class FastApiLayerTests(unittest.TestCase):
         upload = self.client.post(
             "/api/v1/records/process", files={"document": ("record.png", b"fixture", "image/png")}
         )
-        self.assertEqual(upload.status_code, 422)
-        self.assertEqual(upload.json()["record"], None)
+        # Signature mismatch is an ingestion (client) error, not a 422.
+        self.assertEqual(upload.status_code, 400)
+        self.assertEqual(upload.json()["record"]["status"], "failed")
         self.assertEqual(upload.json()["pipeline"]["status"], "failed")
-        self.assertEqual(self.client.get("/api/v1/records").status_code, 503)
-        self.assertEqual(self.client.get(f"/api/v1/records/{uuid4()}").status_code, 503)
+        # Without Supabase config the local SQLite repository serves records.
+        self.assertEqual(self.client.get("/api/v1/records").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/records/{uuid4()}").status_code, 404)
 
     def test_database_record_crud_uses_the_injected_service_boundary(self) -> None:
         client = TestClient(create_app(land_record_service=LandRecordService(MemoryRecordRepository())))

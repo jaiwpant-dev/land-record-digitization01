@@ -91,7 +91,7 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(any("positive" in error for error in result["errors"]))
 
     def test_unsupported_unit(self) -> None:
-        result = validate_land_record({**VALID_RECORD, "area": {"value": "2", "unit": "bigha"}})
+        result = validate_land_record({**VALID_RECORD, "area": {"value": "2", "unit": "furlong"}})
 
         self.assertFalse(result["is_valid"])
         self.assertTrue(any("unsupported unit" in error for error in result["errors"]))
@@ -103,7 +103,7 @@ class ValidationTests(unittest.TestCase):
         self.assertFalse(result["field_results"]["khasra_number"]["valid"])
 
     def test_invalid_khata_number(self) -> None:
-        result = validate_land_record({**VALID_RECORD, "khata_number": "1001"})
+        result = validate_land_record({**VALID_RECORD, "khata_number": "KH-ABC"})
 
         self.assertFalse(result["is_valid"])
         self.assertFalse(result["field_results"]["khata_number"]["valid"])

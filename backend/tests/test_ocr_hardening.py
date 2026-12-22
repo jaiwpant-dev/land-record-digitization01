@@ -63,18 +63,17 @@ class OcrHardeningTests(unittest.TestCase):
         self.assertEqual(result["errors"][0]["stage"], "ocr")
         self.assertEqual(result["raw_ocr_text"], "")
 
-    def test_tsv_failure_preserves_text_from_the_completed_text_pass(self) -> None:
-        expected_raw_text = extract_ocr_result_from_image(str(SAMPLE))["raw_text"]
+    def test_ocr_failure_is_structured(self) -> None:
+        # Single OCR pass: TSV failure means no text either, reported cleanly.
         with patch("app.services.ocr_service.pytesseract.image_to_data", side_effect=RuntimeError("forced TSV failure")):
             result = process_land_record_image(str(SAMPLE))
 
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["errors"][0]["stage"], "ocr")
-        self.assertEqual(result["raw_ocr_text"], expected_raw_text)
-        self.assertIn("TSV confidence extraction failed", result["errors"][0]["message"])
+        self.assertEqual(result["raw_ocr_text"], "")
 
     def test_engine_failure_is_returned_as_a_structured_ocr_failure(self) -> None:
-        with patch("app.services.ocr_service.pytesseract.image_to_string", side_effect=RuntimeError("forced OCR failure")):
+        with patch("app.services.ocr_service.pytesseract.image_to_data", side_effect=RuntimeError("forced OCR failure")):
             result = process_land_record_image(str(SAMPLE))
 
         self.assertEqual(result["status"], "failed")

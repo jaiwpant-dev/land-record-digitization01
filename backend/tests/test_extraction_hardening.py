@@ -47,14 +47,17 @@ Land Type: Agricultural
         self.assertEqual(extracted["Khasra No"], "123 / 2")
         self.assertEqual(extracted["Area"], "2.50   hectare")
         result = process_raw_ocr_text(raw_text)
-        self.assertEqual(result["status"], "complete")
+        # Valid fields but no confidence evidence -> review, not complete.
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(result["review_reasons"], ["confidence_unavailable"])
         self.assertEqual(result["normalized_data"]["original_values"]["khata_number"], "KH - 1001")
 
-    def test_missing_label_is_a_safe_extraction_failure(self) -> None:
+    def test_missing_label_yields_partial_extraction(self) -> None:
         raw_text = "\n".join(f"{label}: {value}" for label, value in RECORD.items() if label != "Village")
 
-        with self.assertRaisesRegex(ValueError, "Village"):
-            extract_land_record_fields(raw_text)
+        extracted = extract_land_record_fields(raw_text)
+        self.assertNotIn("Village", extracted)
+        self.assertEqual(extracted["Owner Name"], RECORD["Owner Name"])
 
     def test_invalid_identifiers_and_area_are_extracted_but_not_repaired(self) -> None:
         record = {**RECORD, "Khata No": "KH-I00I", "Khasra No": "12A/2", "Area": "zero bigha"}
@@ -69,10 +72,10 @@ Land Type: Agricultural
         self.assertFalse(result["validation"]["field_results"]["khata_number"]["valid"])
         self.assertFalse(result["validation"]["field_results"]["area"]["valid"])
 
-    def test_partial_record_does_not_produce_partial_data(self) -> None:
+    def test_labels_without_values_still_fail(self) -> None:
         raw_text = "\n".join(f"{label}:" for label in RECORD)
 
-        with self.assertRaisesRegex(ValueError, "enough field values"):
+        with self.assertRaisesRegex(ValueError, "no values"):
             extract_land_record_fields(raw_text)
 
     def test_multiple_candidate_values_are_rejected_as_ambiguous(self) -> None:
@@ -82,14 +85,17 @@ Land Type: Agricultural
             lines.append(value)
         lines[1:2] = ["Rahul", "Rahul Kumar"]
 
-        with self.assertRaisesRegex(ValueError, "Ambiguous OCR values for field label: Owner Name"):
-            extract_land_record_fields("\n".join(lines))
+        # Ambiguous field is skipped (missing), the rest still extracts.
+        extracted = extract_land_record_fields("\n".join(lines))
+        self.assertNotIn("Owner Name", extracted)
+        self.assertEqual(extracted["District"], RECORD["District"])
 
     def test_duplicate_labels_are_rejected(self) -> None:
         raw_text = "\n".join(f"{label}: {value}" for label, value in RECORD.items()) + "\nOwner Name: Another Person"
 
-        with self.assertRaisesRegex(ValueError, "Duplicate OCR field labels"):
-            extract_land_record_fields(raw_text)
+        # First occurrence wins; duplicate is reported in detailed extraction.
+        extracted = extract_land_record_fields(raw_text)
+        self.assertEqual(extracted["Owner Name"], RECORD["Owner Name"])
 
 
 @unittest.skipUnless(shutil.which("tesseract"), "Tesseract is not installed")

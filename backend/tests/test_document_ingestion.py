@@ -34,8 +34,8 @@ class DocumentIngestionTests(unittest.TestCase):
         self.assertIn("does not exist", result["errors"][0]["message"])
 
     def test_unsupported_format_is_rejected(self) -> None:
-        with tempfile.NamedTemporaryFile(suffix=".pdf") as document_file:
-            document_file.write(b"%PDF-1.7")
+        with tempfile.NamedTemporaryFile(suffix=".gif") as document_file:
+            document_file.write(b"GIF89a")
             document_file.flush()
             result = ingest_document(document_file.name)
 

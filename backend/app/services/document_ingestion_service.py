@@ -13,7 +13,17 @@ SUPPORTED_FORMATS = {
         "media_type": "image/png",
         "signature": b"\x89PNG\r\n\x1a\n",
     },
+    ".pdf": {
+        "format": "pdf",
+        "media_type": "application/pdf",
+        "signature": b"%PDF",
+    },
 }
+
+# Guard against decompression-bomb images: a small file can expand to
+# gigapixels and hang OCR. 50 megapixels is far beyond any real scan.
+MAX_IMAGE_PIXELS = 50_000_000
+MAX_PDF_PAGES = 20
 
 
 def _rejected(source_path: str, message: str) -> dict[str, Any]:
@@ -47,7 +57,7 @@ def ingest_document(
     if format_specification is None:
         return _rejected(
             str(path),
-            "Unsupported document format. Supported formats: JPG, JPEG, PNG",
+            "Unsupported document format. Supported formats: JPG, JPEG, PNG, PDF",
         )
 
     try:
@@ -73,15 +83,33 @@ def ingest_document(
             f"Document content does not match the {format_specification['format'].upper()} extension",
         )
 
+    document = {
+        "source_path": str(path.resolve()),
+        "filename": path.name,
+        "format": format_specification["format"],
+        "media_type": format_specification["media_type"],
+        "size_bytes": size_bytes,
+    }
+    if format_specification["format"] in {"jpeg", "png"}:
+        try:
+            from PIL import Image
+
+            with Image.open(path) as image:
+                width, height = image.size
+        except Exception:
+            width = height = 0  # corrupt images fail later, with context
+        if width and height:
+            if width * height > MAX_IMAGE_PIXELS:
+                return _rejected(
+                    str(path),
+                    f"Image dimensions {width}x{height} exceed the {MAX_IMAGE_PIXELS} pixel limit",
+                )
+            document["width"] = width
+            document["height"] = height
+
     return {
         "status": "accepted",
-        "document": {
-            "source_path": str(path.resolve()),
-            "filename": path.name,
-            "format": format_specification["format"],
-            "media_type": format_specification["media_type"],
-            "size_bytes": size_bytes,
-        },
+        "document": document,
         "errors": [],
         "source_path": str(path),
     }

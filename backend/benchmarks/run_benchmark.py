@@ -20,7 +20,7 @@ from urllib.request import Request, urlopen
 
 
 SUPPORTED_SUFFIXES = {".png", ".jpg", ".jpeg"}
-DEFAULT_ENDPOINT = "http://127.0.0.1:5000/api/v1/land-records/ocr"
+DEFAULT_ENDPOINT = "http://127.0.0.1:8000/api/v1/records/process"
 
 
 def _value_text(value: Any) -> str:
@@ -71,6 +71,13 @@ def word_error_distance(left: str, right: str) -> int:
     return levenshtein_distance(left.split(), right.split())
 
 
+def _pipeline_result(payload: Any) -> dict[str, Any]:
+    """Unwrap the API's {pipeline, record} envelope; tolerate a bare result."""
+    if isinstance(payload, dict) and isinstance(payload.get("pipeline"), dict):
+        return payload["pipeline"]
+    return payload if isinstance(payload, dict) else {}
+
+
 def _post_image(endpoint: str, image_path: Path, timeout_seconds: float, language: str = "eng") -> tuple[int, dict[str, Any]]:
     """Send one image as the API's documented multipart ``document`` field."""
     boundary = f"----landrecordbenchmark{uuid.uuid4().hex}"
@@ -88,10 +95,10 @@ def _post_image(endpoint: str, image_path: Path, timeout_seconds: float, languag
     request = Request(endpoint, data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
         with urlopen(request, timeout=timeout_seconds) as response:
-            return response.status, json.loads(response.read().decode("utf-8"))
+            return response.status, _pipeline_result(json.loads(response.read().decode("utf-8")))
     except HTTPError as error:
         try:
-            return error.code, json.loads(error.read().decode("utf-8"))
+            return error.code, _pipeline_result(json.loads(error.read().decode("utf-8")))
         finally:
             error.close()
     except (URLError, TimeoutError) as error:

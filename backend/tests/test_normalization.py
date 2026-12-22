@@ -17,7 +17,7 @@ class NormalizationTests(unittest.TestCase):
         )
 
         self.assertEqual(result["owner_name"], "Rahul Kumar")
-        self.assertEqual(result["area"], {"value": "2.50", "unit": "hectare"})
+        self.assertEqual(result["area"], {"value": "2.50", "unit": "hectare", "hectares_approx": "2.5"})
 
     def test_extra_whitespace_is_removed(self) -> None:
         result = normalize_land_record({"Village": "  Demo   Village  "})
@@ -35,7 +35,7 @@ class NormalizationTests(unittest.TestCase):
     def test_area_and_unit_are_normalized_safely(self) -> None:
         result = normalize_land_record({"Area": "2,50 hectares"})
 
-        self.assertEqual(result["area"], {"value": "2.50", "unit": "hectare"})
+        self.assertEqual(result["area"], {"value": "2.50", "unit": "hectare", "hectares_approx": "2.5"})
 
     def test_missing_and_null_fields_are_safe(self) -> None:
         result = normalize_land_record({"Owner Name": None})
@@ -82,10 +82,10 @@ class NormalizationTests(unittest.TestCase):
 
     def test_all_supported_area_units_normalize_only_when_unambiguous(self) -> None:
         for source, expected in (
-            ("1 ha", {"value": "1", "unit": "hectare"}),
-            ("2 acres", {"value": "2", "unit": "acre"}),
-            ("3 sq m", {"value": "3", "unit": "square_meter"}),
-            ("3 sq.m.", {"value": "3", "unit": "square_meter"}),
+            ("1 ha", {"value": "1", "unit": "hectare", "hectares_approx": "1.0"}),
+            ("2 acres", {"value": "2", "unit": "acre", "hectares_approx": "0.809372"}),
+            ("3 sq m", {"value": "3", "unit": "square_meter", "hectares_approx": "0.0003"}),
+            ("3 sq.m.", {"value": "3", "unit": "square_meter", "hectares_approx": "0.0003"}),
         ):
             with self.subTest(source=source):
                 self.assertEqual(normalize_land_record({"Area": source})["area"], expected)

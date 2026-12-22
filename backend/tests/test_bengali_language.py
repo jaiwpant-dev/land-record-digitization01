@@ -1,6 +1,5 @@
 """End-to-end Bengali OCR support, preserving the existing English schema."""
 
-import io
 import sys
 import unittest
 from pathlib import Path
@@ -8,8 +7,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from fastapi.testclient import TestClient
+
+from api.main import create_app
 from app.services.ocr_pipeline_service import process_land_record_document
-from app.api import create_app
+from tests.test_api import FakeRecordService
 
 
 class BengaliLanguageTests(unittest.TestCase):
@@ -17,7 +19,10 @@ class BengaliLanguageTests(unittest.TestCase):
         sample = PROJECT_ROOT / "sample_documents" / "synthetic_bengali_land_record.png"
         result = process_land_record_document(str(sample), language="ben")
 
-        self.assertEqual(result["status"], "complete")
+        # Extraction works, but overall confidence is low (<60), so the
+        # confidence gate routes it to human review instead of "complete".
+        self.assertEqual(result["status"], "needs_review")
+        self.assertIn("low_confidence", result["review_reasons"])
         self.assertEqual(result["normalized_data"]["owner_name"], "অনির্বাণ দত্ত")
         self.assertEqual(result["normalized_data"]["tehsil"], "কৃষ্ণনগর")
         self.assertTrue(result["validation"]["is_valid"])
@@ -30,13 +35,14 @@ class BengaliLanguageTests(unittest.TestCase):
 
     def test_api_accepts_optional_bengali_language_without_schema_change(self) -> None:
         sample = PROJECT_ROOT / "sample_documents" / "synthetic_bengali_land_record.png"
-        response = create_app({"TESTING": True}).test_client().post(
-            "/api/v1/land-records/ocr",
-            data={"document": (io.BytesIO(sample.read_bytes()), sample.name), "language": "ben"},
-            content_type="multipart/form-data",
+        client = TestClient(create_app(land_record_service=FakeRecordService()))
+        response = client.post(
+            "/api/v1/records/process",
+            files={"document": (sample.name, sample.read_bytes(), "image/png")},
+            data={"language": "ben"},
         )
-        payload = response.get_json()
-        self.assertEqual(response.status_code, 200)
+        payload = response.json()["pipeline"]
+        self.assertEqual(response.status_code, 422)  # low confidence -> review
         self.assertEqual(payload["normalized_data"]["owner_name"], "অনির্বাণ দত্ত")
         self.assertIn("confidence", payload)
 

@@ -18,10 +18,11 @@ REQUIRED_FIELDS = (
     "area",
     "land_type",
 )
-OPTIONAL_FIELDS = ()
-VALID_AREA_UNITS = {"hectare", "acre", "square_meter"}
+OPTIONAL_FIELDS = ("survey_number", "mutation_number", "registration_number")
+VALID_AREA_UNITS = {"hectare", "acre", "square_meter", "bigha", "katha", "guntha", "kanal", "marla", "cent", "decimal"}
 KHASRA_PATTERN = re.compile(r"^(?P<plot>\d+)(?:/(?P<subdivision>\d+))?$")
-KHATA_PATTERN = re.compile(r"^KH-(?P<number>\d+)$")
+# Real khata numbers are often plain numbers; KH-<n> is also accepted.
+KHATA_PATTERN = re.compile(r"^(?:KH-)?(?P<number>\d+)$")
 
 
 def _field_result() -> dict[str, Any]:
@@ -126,6 +127,9 @@ def validate_land_record(data: Mapping[str, Any]) -> dict[str, Any]:
         _validate_text_field(data, fields, field, required=True)
     _validate_identifier(data, fields, "khasra_number", KHASRA_PATTERN)
     _validate_identifier(data, fields, "khata_number", KHATA_PATTERN)
+    for field in OPTIONAL_FIELDS:
+        if data.get(field) is not None:
+            _validate_text_field(data, fields, field, required=False)
     _validate_area(data, fields)
     _finalize_field_results(fields)
 
