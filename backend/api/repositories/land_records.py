@@ -9,6 +9,7 @@ dropping fields in production.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import uuid
@@ -18,6 +19,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 # Every column the application writes to land_records (schema v2).
@@ -101,9 +104,16 @@ class SupabaseLandRecordRepository:
             async with httpx.AsyncClient(timeout=10.0, transport=self._transport) as client:
                 response = await client.request(method, endpoint, headers=headers, params=params, json=json)
         except httpx.HTTPError as exc:
+            logger.error("Supabase request error: %s", exc)
             raise PersistenceError("Database request failed") from exc
 
         if response.status_code >= 400:
+            # Log status + PostgREST error body for operators; the API
+            # response to clients stays generic.
+            logger.error(
+                "Supabase %s %s failed: %s %s",
+                method, endpoint, response.status_code, response.text[:500],
+            )
             raise PersistenceError("Database request failed")
         if not response.content:
             return []
