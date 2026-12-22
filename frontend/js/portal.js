@@ -10,7 +10,21 @@
   async function api(path, options = {}) {
     const key = localStorage.getItem('landRecordApiKey');
     options.headers = { ...(options.headers || {}), ...(key ? { 'X-API-Key': key } : {}) };
-    const response = await fetch(API() + path, options);
+    // Free-tier backend can take ~60s to wake; without a timeout the page
+    // looks blank/hung. Fail with a clear message instead.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 75000);
+    let response;
+    try {
+      response = await fetch(API() + path, { ...options, signal: controller.signal });
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        throw new Error('Backend jawab nahi de raha (75s timeout). Render free tier so raha hoga — page refresh karke dobara try karo.');
+      }
+      throw new Error(`Backend se connect nahi ho paya (${API()}). Internet/backend check karo.`);
+    } finally {
+      clearTimeout(timer);
+    }
     let body = null;
     try { body = await response.json(); } catch (e) { /* non-JSON */ }
     return { status: response.status, body };
