@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from api.auth import Viewer
 from api.routes.health import router as health_router
+from api.security import RateLimitMiddleware, SecurityHeadersMiddleware
 from api.routes.records import router as records_router
 from api.services.land_record_service import LandRecordService
 from api.services.record_processing_service import RecordProcessingService
@@ -21,13 +22,18 @@ def _cors_origins() -> list[str]:
 
 
 def create_app(*, land_record_service: LandRecordService | None = None) -> FastAPI:
+    # Hide the interactive API docs in production deployments.
+    docs_disabled = os.getenv("LAND_RECORD_DISABLE_DOCS", "").strip() in {"1", "true", "yes"}
     app = FastAPI(
         title="Land Record API",
         version="1.0.0",
         description="Upload land-record documents for OCR digitization, validation, and persistence.",
-        docs_url="/docs",
-        openapi_url="/openapi.json",
+        docs_url=None if docs_disabled else "/docs",
+        redoc_url=None if docs_disabled else "/redoc",
+        openapi_url=None if docs_disabled else "/openapi.json",
     )
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RateLimitMiddleware)
     origins = _cors_origins()
     app.add_middleware(
         CORSMiddleware,

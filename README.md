@@ -140,8 +140,16 @@ with the migrations so fields can never be silently dropped again.
 - Access control is API-key based: set
   `LAND_RECORD_API_KEYS=key:role:actor,...` with roles `viewer` (read),
   `officer` (upload/review), `admin` (delete), and send `X-API-Key`.
-  Without keys the API runs in open demo mode — set keys before any real
-  deployment. Supabase Auth integration is future work.
+  Without keys the API runs in open demo mode (with a loud startup
+  warning) — set keys before any real deployment, plus
+  `LAND_RECORD_REQUIRE_AUTH=1` so a deploy that forgets its keys fails
+  closed instead of open. Supabase Auth integration is future work.
+- Hardening: per-IP rate limits (300/min general, 30/min uploads;
+  `LAND_RECORD_RATE_LIMIT_PER_MINUTE` /
+  `LAND_RECORD_UPLOAD_RATE_LIMIT_PER_MINUTE`, 0 disables), security
+  headers (`nosniff`, `X-Frame-Options: DENY`, API `Cache-Control:
+  no-store`), `LAND_RECORD_DISABLE_DOCS=1` hides `/docs` + OpenAPI, and
+  the Docker image runs as a non-root user.
 
 ## Frontend status (honest)
 
@@ -164,8 +172,13 @@ docker compose up --build -d
 ```
 
 Full API reference: [docs/API.md](docs/API.md). Before a real deployment:
-set `LAND_RECORD_API_KEYS`, restrict `LAND_RECORD_API_CORS_ORIGINS`, and
-apply all four Supabase migrations if using Supabase.
+set `LAND_RECORD_API_KEYS` with `LAND_RECORD_REQUIRE_AUTH=1` and
+`LAND_RECORD_DISABLE_DOCS=1`, restrict `LAND_RECORD_API_CORS_ORIGINS`,
+terminate HTTPS at your platform/reverse proxy, and apply all four
+Supabase migrations if using Supabase. Note: the backend container now
+runs as non-root (uid 10001); an existing `land-record-data` volume
+created by the old root image may need `chown -R 10001:10001` on its
+contents.
 
 ## Tests & benchmarks
 
