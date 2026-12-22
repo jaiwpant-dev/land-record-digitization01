@@ -7,7 +7,10 @@ OpenAPI: `/openapi.json`
 
 When `LAND_RECORD_API_KEYS` is configured, send `X-API-Key: <key>`.
 Roles: `viewer` (read) < `officer` (upload/review) < `admin` (delete).
-Without configured keys the API runs in open demo mode.
+Without configured keys the API runs in open demo mode unless
+`LAND_RECORD_REQUIRE_AUTH=1`, which fails closed (503) until keys are set.
+Per-IP rate limits apply (300/min general, 30/min uploads; 429 with
+`Retry-After`). `LAND_RECORD_DISABLE_DOCS=1` hides `/docs` and OpenAPI.
 
 ## Endpoints
 

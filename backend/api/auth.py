@@ -8,15 +8,22 @@ Configure with LAND_RECORD_API_KEYS as comma-separated ``key:role`` or
 Roles: viewer (read) < officer (upload/review) < admin (delete).
 When no keys are configured the API runs in open demo mode (documented in
 the README) so local evaluation works without setup; set keys before any
-real deployment. This is an interim control until Supabase Auth is wired.
+real deployment. Set LAND_RECORD_REQUIRE_AUTH=1 to fail closed instead:
+with no keys configured every request is rejected, so a production deploy
+that forgets its keys is locked rather than open. This is an interim
+control until Supabase Auth is wired.
 """
 
+import hmac
+import logging
 import os
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 
 ROLE_LEVELS = {"viewer": 1, "officer": 2, "admin": 3}
+logger = logging.getLogger(__name__)
+_demo_mode_warned = False
 
 
 class Actor:
@@ -45,8 +52,25 @@ def require_role(minimum: str):
     async def dependency(request: Request) -> Actor:
         keys = _configured_keys()
         if not keys:
+            if os.getenv("LAND_RECORD_REQUIRE_AUTH", "").strip() in {"1", "true", "yes"}:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication is required but no API keys are configured",
+                )
+            global _demo_mode_warned
+            if not _demo_mode_warned:
+                _demo_mode_warned = True
+                logger.warning(
+                    "LAND_RECORD_API_KEYS is not set: API is in OPEN DEMO MODE "
+                    "with admin access for everyone. Set keys (and "
+                    "LAND_RECORD_REQUIRE_AUTH=1) before any real deployment."
+                )
             return Actor(name="demo", role="admin")  # open demo mode
-        actor = keys.get(request.headers.get("x-api-key", ""))
+        supplied = request.headers.get("x-api-key", "")
+        actor = next(
+            (candidate for key, candidate in keys.items() if hmac.compare_digest(key, supplied)),
+            None,
+        )
         if actor is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

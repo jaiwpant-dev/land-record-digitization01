@@ -17,5 +17,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY api ./api
 COPY app ./app
 
+# Run as a non-root user; /app/data holds the SQLite DB + documents volume.
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app/data \
+    && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8000
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
