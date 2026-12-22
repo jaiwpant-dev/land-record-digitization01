@@ -19,9 +19,9 @@
       response = await fetch(API() + path, { ...options, signal: controller.signal });
     } catch (e) {
       if (e.name === 'AbortError') {
-        throw new Error('Backend jawab nahi de raha (75s timeout). Render free tier so raha hoga — page refresh karke dobara try karo.');
+        throw new Error('The server did not respond within 75 seconds. It may be waking up — please refresh and try again.');
       }
-      throw new Error(`Backend se connect nahi ho paya (${API()}). Internet/backend check karo.`);
+      throw new Error(`Could not connect to the server (${API()}). Please check your connection and try again.`);
     } finally {
       clearTimeout(timer);
     }
@@ -57,9 +57,9 @@
   }
 
   function errorCard(message) {
-    return `<article class="card"><h2>Backend se connect nahi ho paya</h2>` +
-      `<p>${esc(message)}</p><p>Backend chal raha hai? <code>uvicorn api.main:app --port 8000</code> ` +
-      `ya <code>docker compose up</code> try karo. API base: <code>${esc(API())}</code></p></article>`;
+    return `<article class="card"><h2>Unable to connect to the server</h2>` +
+      `<p>${esc(message)}</p><p>Please try again in a moment. API endpoint: ` +
+      `<code>${esc(API())}</code></p></article>`;
   }
 
   function emptyCard(heading, message) {
@@ -68,7 +68,7 @@
 
   function recordRows(records) {
     if (!records.length) {
-      return '<tr><td colspan="7">Abhi koi record nahi hai. Pehla document upload karo.</td></tr>';
+      return '<tr><td colspan="7">No records yet. Upload your first document to get started.</td></tr>';
     }
     return records.map((r) => `<tr>
       <td><b>${esc((r.id || '').slice(0, 8))}</b></td>
@@ -112,7 +112,7 @@
         ['Duplicates flagged', stats?.duplicates_flagged ?? 0],
         ['Officer reviewed', stats?.reviewed_records ?? 0],
       ];
-      return title('Land Record Dashboard', 'Asli numbers, seedha backend se.',
+      return title('Land Record Dashboard', 'Live figures from the digitization pipeline.',
           `<button class="primary" onclick="go('upload.html')">Upload record</button>`) +
         `<section class="cards">${cards.map(([label, value]) =>
           `<article class="metric"><b>${esc(value)}</b><p>${esc(label)}</p></article>`).join('')}</section>` +
@@ -120,7 +120,7 @@
     },
 
     upload() {
-      return title('Upload Land Record', 'Scanned record upload karo — OCR, validation aur confidence asli pipeline se aayega.') +
+      return title('Upload Land Record', 'Upload a scanned land record — OCR extraction, validation and confidence scoring run automatically.') +
       `<section class="grid"><article class="card">
         <label>Document language
           <select id="language">
@@ -130,7 +130,7 @@
             <option value="ben">Bengali</option>
           </select></label>
         <div id="dropzone" class="dropzone">
-          <p><b>Document yahan drop karo</b> ya click karke chuno</p>
+          <p><b>Drop your document here</b> or click to browse</p>
           <p>JPG / JPEG / PNG / PDF · max 20 MiB · PDF max 20 pages</p>
           <input id="file" type="file" accept=".jpg,.jpeg,.png,.pdf" hidden>
         </div>
@@ -139,16 +139,16 @@
         <p id="uploadError" class="error-text"></p>
       </article>
       <article class="card" id="resultCard">
-        <h2>Result</h2><p>Upload ke baad extracted fields, confidence aur validation yahan dikhenge.</p>
+        <h2>Result</h2><p>Extracted fields, confidence scores and validation results will appear here after processing.</p>
       </article></section>`;
     },
 
     async records() {
       const records = await fetchRecords(100);
       window.__records = records;
-      return title('Land Records', 'Database mein saved saare records.') +
+      return title('Land Records', 'All digitized records stored in the system.') +
         `<article class="card"><div class="record-tools">
-          <input id="search" placeholder="Search owner, khasra, village ya record ID" oninput="filterRecords()">
+          <input id="search" placeholder="Search by owner, khasra, village or record ID" oninput="filterRecords()">
           <select id="statusFilter" onchange="filterRecords()">
             <option value="">All statuses</option>
             <option value="complete">Verified</option>
@@ -159,9 +159,9 @@
 
     async ocr() {
       const id = new URLSearchParams(location.search).get('id');
-      if (!id) return title('Record Detail', '') + emptyCard('Koi record select nahi hai', 'Records page se kisi record par Review dabao.');
+      if (!id) return title('Record Detail', '') + emptyCard('No record selected', 'Open a record from the Records page to view its details.');
       const { status, body: r } = await api(`/api/v1/records/${encodeURIComponent(id)}`);
-      if (status !== 200) return title('Record Detail', '') + errorCard(`Record nahi mila (HTTP ${status}).`);
+      if (status !== 200) return title('Record Detail', '') + errorCard(`Record not found (HTTP ${status}).`);
       const fields = [
         ['Owner', r.owner_name], ['Father', r.father_name], ['District', r.district],
         ['Tehsil', r.tehsil], ['Village', r.village], ['Khata No', r.khata_number],
@@ -181,7 +181,7 @@
           `<button class="primary" onclick="go('validation.html')">Review queue</button>`) +
         `<section class="grid">
           <article class="card"><h2>Original document</h2>
-            ${r.document_url ? (r.document_url.endsWith('.pdf') ? `<p><a href="${esc(API() + r.document_url)}" target="_blank">Original PDF kholo</a></p>` : `<img class="doc-preview" src="${esc(API() + r.document_url)}" alt="Uploaded land record">`) : '<p>Document stored nahi hai.</p>'}
+            ${r.document_url ? (r.document_url.endsWith('.pdf') ? `<p><a href="${esc(API() + r.document_url)}" target="_blank">Open original PDF</a></p>` : `<img class="doc-preview" src="${esc(API() + r.document_url)}" alt="Uploaded land record">`) : '<p>No stored document available.</p>'}
           </article>
           <article class="card"><h2>Extracted fields</h2>
             <div class="field-grid">${fields.map(([label, value]) =>
@@ -192,7 +192,7 @@
           </article>
         </section>
         <article class="card"><h2>Officer review</h2>
-          <p>Fields correct karke approve karo, ya record reject karo. Har action audit trail mein save hota hai.</p>
+          <p>Correct any fields and approve, or reject the record. Every action is recorded in the audit trail.</p>
           <div class="field-grid">${[['owner_name','Owner'],['father_name','Father'],['district','District'],['tehsil','Tehsil'],['village','Village'],['khata_number','Khata No'],['khasra_number','Khasra No'],['land_type','Land type'],['latitude','Latitude'],['longitude','Longitude']].map(([field, label]) =>
             `<label>${label}<input id="review-${field}" value="${esc(r[field] ?? '')}"></label>`).join('')}</div>
           <button class="primary" onclick="submitReview('approve')">Correct &amp; Approve</button>
@@ -200,29 +200,29 @@
           <p id="reviewError" class="error-text"></p>
         </article>
         <article class="card"><h2>Audit trail</h2>
-          ${(audit?.entries || []).map((e) => `<p><b>${esc(e.action)}</b> · ${esc(e.actor || 'system')} · ${fmtDate(e.created_at)}${e.new_value ? ' · ' + esc(JSON.stringify(e.new_value)) : ''}</p>`).join('') || '<p>Abhi koi audit entry nahi.</p>'}
+          ${(audit?.entries || []).map((e) => `<p><b>${esc(e.action)}</b> · ${esc(e.actor || 'system')} · ${fmtDate(e.created_at)}${e.new_value ? ' · ' + esc(JSON.stringify(e.new_value)) : ''}</p>`).join('') || '<p>No audit entries yet.</p>'}
         </article>
-        <article class="card"><h2>Raw OCR text</h2><pre class="raw-text">${esc(r.raw_ocr_text || '(koi text extract nahi hua)')}</pre></article>`;
+        <article class="card"><h2>Raw OCR text</h2><pre class="raw-text">${esc(r.raw_ocr_text || '(no text extracted)')}</pre></article>`;
     },
 
     async validation() {
       const records = (await fetchRecords(100)).filter((r) => r.status === 'needs_review');
-      return title('Review Queue', 'Low-confidence ya invalid records — officer verification ke liye.') +
+      return title('Review Queue', 'Low-confidence or invalid records awaiting officer verification.') +
         (records.length ? recordsTable(records)
-          : emptyCard('Queue khaali hai', 'Abhi koi record review ke liye pending nahi hai.'));
+          : emptyCard('Queue is clear', 'No records are currently pending review.'));
     },
 
     async discrepancies() {
       const records = (await fetchRecords(100)).filter((r) => r.status !== 'complete');
-      return title('Discrepancies', 'Jo records verified nahi hue — wajah ke saath.') +
+      return title('Discrepancies', 'Records that could not be verified, with reasons.') +
         (records.length ? recordsTable(records)
-          : emptyCard('Koi discrepancy nahi', 'Saare records verified hain.'));
+          : emptyCard('No discrepancies', 'All records are verified.'));
     },
 
     async history() {
       const records = await fetchRecords(50);
-      if (!records.length) return title('History', '') + emptyCard('Koi history nahi', 'Pehla document upload karo.');
-      return title('Processing History', 'Har upload attempt, sabse naya pehle. Poora audit trail Phase 3 mein aayega.') +
+      if (!records.length) return title('History', '') + emptyCard('No history yet', 'Upload your first document to see processing history.');
+      return title('Processing History', 'Every upload attempt, most recent first.') +
         `<article class="card">${records.map((r) =>
           `<p>${statusBadge(r.status)} <b>${esc(r.owner_name || 'Unknown owner')}</b> · ` +
           `${esc(r.language || '')} · ${fmtDate(r.created_at)} · ` +
@@ -233,16 +233,16 @@
       const { body: stats } = await api('/api/v1/stats');
       const by = stats?.by_status || {};
       const items = [];
-      if (by.needs_review) items.push(`${by.needs_review} record(s) review ke liye pending hain.`);
-      if (by.failed) items.push(`${by.failed} upload(s) fail hue — discrepancies page dekho.`);
-      if (!items.length) items.push('Sab theek hai — koi pending action nahi.');
-      return title('Notifications', 'Backend ki current sthiti se bane alerts.') +
+      if (by.needs_review) items.push(`${by.needs_review} record(s) are pending officer review.`);
+      if (by.failed) items.push(`${by.failed} upload(s) failed — see the Discrepancies page.`);
+      if (!items.length) items.push('All clear — no pending actions.');
+      return title('Notifications', 'Alerts generated from the current system state.') +
         `<article class="card">${items.map((item) => `<p>${esc(item)}</p>`).join('')}</article>`;
     },
 
     async analytics() {
       const { body: stats } = await api('/api/v1/stats');
-      if (!stats) return title('Analytics', '') + errorCard('Stats API se jawab nahi aaya.');
+      if (!stats) return title('Analytics', '') + errorCard('The statistics service did not respond.');
       const rows = (obj) => {
         const entries = Object.entries(obj || {});
         const max = Math.max(1, ...entries.map(([, v]) => v));
@@ -250,7 +250,7 @@
           `<div class="bar-row"><span>${esc(key)}</span><div class="bar"><i style="width:${Math.round(value / max * 100)}%"></i></div><b>${esc(value)}</b></div>`
         ).join('') || '<p>—</p>';
       };
-      return title('Analytics', 'Asli database se gine gaye numbers.') +
+      return title('Analytics', 'Aggregated directly from the live database.') +
         `<section class="grid">
           <article class="card"><h2>By status</h2>${rows(stats.by_status)}</article>
           <article class="card"><h2>By language</h2>${rows(stats.by_language)}</article>
@@ -264,44 +264,44 @@
     async reports() {
       const records = await fetchRecords(100);
       window.__records = records;
-      return title('Reports', 'Current records ka export — asli data, koi demo report nahi.') +
-        `<article class="card"><p>${records.length} record(s) export ke liye ready hain.</p>
+      return title('Reports', 'Export current records for reporting and downstream integration.') +
+        `<article class="card"><p>${records.length} record(s) ready to export.</p>
           <button class="primary" onclick="exportRecords('json')">Download JSON</button>
           <button onclick="exportRecords('csv')">Download CSV</button>
-          <p>Server-side export (LRMS/DILRMP integration ke liye): <code>GET /api/v1/export?format=csv</code> ya <code>format=json</code></p></article>`;
+          <p>Server-side export for LRMS/DILRMP integration: <code>GET /api/v1/export?format=csv</code> or <code>format=json</code></p></article>`;
     },
 
     async map() {
       const records = await fetchRecords(100);
       const located = records.filter((r) => r.latitude != null && r.longitude != null);
       window.__located = located;
-      return title('Land Map', 'Coordinates wale records map par. Coordinates officer review mein set hote hain.') +
-        `<article class="card"><p>${located.length} of ${records.length} record(s) ke coordinates hain.</p>
+      return title('Land Map', 'Records with coordinates, plotted on the map. Coordinates are set during officer review.') +
+        `<article class="card"><p>${located.length} of ${records.length} record(s) have coordinates.</p>
           <div id="map" style="height:480px;border-radius:12px;z-index:0"></div>
-          ${located.length ? '' : '<p>Abhi kisi record ke coordinates nahi hain — record detail page par review mein latitude/longitude bharo.</p>'}
+          ${located.length ? '' : '<p>No records have coordinates yet — add latitude/longitude during officer review on a record.</p>'}
         </article>`;
     },
 
     users() {
       return title('Users & Roles', 'API-key based role access.') +
         `<article class="card"><h2>Roles</h2>
-          <p><b>viewer</b> — records/stats/audit dekh sakta hai</p>
+          <p><b>viewer</b> — can view records, statistics and audit trails</p>
           <p><b>officer</b> — upload + review (correct/approve/reject)</p>
-          <p><b>admin</b> — delete bhi kar sakta hai</p>
-          <p>Keys backend environment mein <code>LAND_RECORD_API_KEYS=key:role:actor</code> format mein set hoti hain. Apni key Settings page par daalo. Keys set na hon to open demo mode chalta hai — real deployment se pehle keys zaroor set karo.</p></article>`;
+          <p><b>admin</b> — full access, including deletion</p>
+          <p>Keys are configured on the server via <code>LAND_RECORD_API_KEYS=key:role:actor</code>. Enter your key on the Settings page. Browsing uses a public read-only viewer key by default.</p></article>`;
     },
 
     settings() {
       return title('Settings', 'Backend connection.') +
         `<article class="card"><label>API base URL<input id="apiBase" value="${esc(API())}"></label>
-          <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer key upload/review ke liye (khali = public viewer)"></label>
+          <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer key for upload/review (leave empty for public viewer)"></label>
           <button class="primary" onclick="saveApiBase()">Save</button>
-          <p>Badalne par page reload hoga. Default API: http://127.0.0.1:8000. Keys backend par LAND_RECORD_API_KEYS se set hoti hain; bina keys ke demo mode chalta hai.</p></article>`;
+          <p>Saving reloads the page. Leave the API key empty to browse with the public read-only viewer key; enter an officer key to upload and review records.</p></article>`;
     },
 
     processing() {
       return title('Processing', '') +
-        emptyCard('Upload page par jao', 'Processing upload ke saath hi hoti hai — alag se koi queue abhi nahi hai.');
+        emptyCard('Go to Upload', 'Processing runs immediately on upload — there is no separate queue.');
     },
   };
 
@@ -384,7 +384,7 @@
       setTimeout(() => location.reload(), 600);
     } else {
       document.getElementById('reviewError').textContent =
-        `Review fail hua (HTTP ${status}): ${body?.detail || 'officer API key chahiye ho sakti hai — Settings dekho'}`;
+        `Review failed (HTTP ${status}): ${body?.detail || 'an officer API key may be required — see Settings'}`;
     }
   };
 
@@ -425,7 +425,7 @@
     button.addEventListener('click', async () => {
       if (!selected) return;
       button.disabled = true;
-      button.textContent = 'Processing… OCR chal raha hai';
+      button.textContent = 'Processing… running OCR';
       const form = new FormData();
       form.append('document', selected);
       form.append('language', document.getElementById('language').value);
@@ -434,7 +434,7 @@
         renderUploadResult(status, body);
       } catch (e) {
         document.getElementById('resultCard').innerHTML =
-          `<h2>Result</h2>` + errorCard('Upload fail hua — backend reachable nahi hai.');
+          `<h2>Result</h2>` + errorCard('Upload failed — the server could not be reached.');
       } finally {
         button.disabled = false;
         button.textContent = 'Digitize document';
@@ -467,7 +467,7 @@
         `<label>${esc(label)}<input value="${esc(value ?? '—')}" readonly></label>`).join('')}</div>
       ${body.persistence_error ? `<p class="error-text">${esc(body.persistence_error)}</p>` : ''}
       ${record ? `<p>Saved. <a href="ocr.html?id=${esc(record.id)}">Record detail dekho</a></p>` : ''}`;
-    toast(p.status === 'complete' ? 'Document digitized aur verified.' : 'Document process hua — review chahiye.');
+    toast(p.status === 'complete' ? 'Document digitized and verified.' : 'Document processed — officer review required.');
   }
 
   function initMap() {
@@ -499,7 +499,7 @@
     const script = document.createElement('script');
     script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
     script.onload = load;
-    script.onerror = () => { el.innerHTML = '<p>Map library load nahi hui (internet chahiye). Coordinates records mein saved hain.</p>'; };
+    script.onerror = () => { el.innerHTML = '<p>Map library could not be loaded. Record coordinates remain saved.</p>'; };
     document.head.appendChild(script);
   }
 
@@ -521,14 +521,14 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const page = document.body.dataset.page;
     if (!page || !pages[page]) return;
-    shell(page, '<article class="card"><p>Loading… backend se data aa raha hai.</p></article>');
+    shell(page, '<article class="card skeleton-card"><div class="skeleton skeleton-title"></div><div class="skeleton"></div><div class="skeleton short"></div><p class="loading-note">Loading… fetching live data.</p></article>');
     try {
       const content = await pages[page]();
       shell(page, content);
       if (page === 'upload') bindUpload();
       if (page === 'map') initMap();
     } catch (e) {
-      shell(page, title('Kuch gadbad hui', '') + errorCard(e.message || 'Unknown error'));
+      shell(page, title('Something went wrong', '') + errorCard(e.message || 'Unknown error'));
     }
   });
 })();
