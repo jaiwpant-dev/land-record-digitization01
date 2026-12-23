@@ -282,3 +282,15 @@ label{color:#a8b6c4}
   aside.rail.open{transform:none}
   header{left:0}.content{margin-left:0}
 }
+
+/* Rail/bento defect fixes: no light pills, tiles or zebra rows */
+aside.rail .nav-link span:last-child{background:none;color:inherit;padding:0;margin:0;border-radius:0}
+aside.rail .nav-link span{width:100%;font-size:8px;overflow-wrap:anywhere}
+.metric{min-height:0;padding:22px}
+.metric b{display:block;width:auto;height:auto;background:none;border-radius:0;
+  font-size:34px;line-height:1.1;color:#fbbf24}
+.table tbody tr:nth-child(even) td{background:#161f28}
+.table tbody tr:nth-child(odd) td{background:#131a21}
+tbody tr:hover td{background:#1c2733!important}
+header .mark{display:none}
+h2{color:#e8eef5}
