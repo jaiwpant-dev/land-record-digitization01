@@ -330,8 +330,8 @@
     },
 
     settings() {
-      return title('Settings', 'Backend connection.') +
-        `<article class="card"><label>API base URL<input id="apiBase" value="${esc(API())}"></label>
+      return title('Settings', 'Access key for officer actions.') +
+        `<article class="card">
           <label>API key (RBAC)<input id="apiKey" type="password" value="${esc(localStorage.getItem('landRecordApiKey') || '')}" placeholder="Officer key for upload/review (leave empty for public viewer)"></label>
           <button class="primary" onclick="saveApiBase()">Save</button>
           <p>Saving reloads the page. Leave the API key empty to browse with the public read-only viewer key; enter an officer key to upload and review records.</p></article>`;
@@ -459,7 +459,7 @@
   };
 
   window.saveApiBase = () => {
-    localStorage.setItem('landRecordApiBase', document.getElementById('apiBase').value.trim());
+    localStorage.removeItem('landRecordApiBase');
     localStorage.setItem('landRecordApiKey', document.getElementById('apiKey').value.trim());
     location.reload();
   };
