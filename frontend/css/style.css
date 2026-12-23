@@ -503,3 +503,6 @@ input:focus,select:focus,textarea:focus{border-color:#14b8a6;
   radial-gradient(900px 520px at 92% 92%,rgba(45,212,191,.12),transparent 50%),
   linear-gradient(125deg,#07131a 0%,#0a2230 48%,#0c3a3f 100%)}
 ::selection{background:rgba(45,212,191,.35)}
+
+/* Eyebrow must outrank .page-title p muted colour */
+.page-title p.crumb{color:#2dd4bf}
