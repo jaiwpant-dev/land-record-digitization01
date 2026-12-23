@@ -113,10 +113,20 @@
       `<button class="pager-btn" onclick="changePage(1)" ${page >= pages ? 'disabled' : ''}>Next →</button></span>`;
   }
 
-  async function fetchRecords(limit = 100) {
-    const { status, body } = await api(`/api/v1/records?limit=${limit}`);
-    if (status !== 200) throw new Error(`Records API returned ${status}`);
-    return body.records || [];
+  async function fetchRecords(limit = 500) {
+    // API caps each page at 100; walk offsets so counts match the
+    // dashboard total instead of silently truncating at 100.
+    const all = [];
+    while (all.length < limit) {
+      const pageSize = Math.min(100, limit - all.length);
+      const { status, body } = await api(
+        `/api/v1/records?limit=${pageSize}&offset=${all.length}`);
+      if (status !== 200) throw new Error(`Records API returned ${status}`);
+      const batch = body.records || [];
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return all;
   }
 
   /* ------------------------------ pages ------------------------------ */
@@ -168,7 +178,7 @@
     },
 
     async records() {
-      const records = await fetchRecords(100);
+      const records = await fetchRecords(500);
       window.__records = records;
       window.__filtered = records;
       window.__page = 1;
@@ -234,14 +244,14 @@
     },
 
     async validation() {
-      const records = (await fetchRecords(100)).filter((r) => r.status === 'needs_review');
+      const records = (await fetchRecords(500)).filter((r) => r.status === 'needs_review');
       return title('Review Queue', 'Low-confidence or invalid records awaiting officer verification.') +
         (records.length ? recordsTable(records)
           : emptyCard('Queue is clear', 'No records are currently pending review.'));
     },
 
     async discrepancies() {
-      const records = (await fetchRecords(100)).filter((r) => r.status !== 'complete');
+      const records = (await fetchRecords(500)).filter((r) => r.status !== 'complete');
       return title('Discrepancies', 'Records that could not be verified, with reasons.') +
         (records.length ? recordsTable(records)
           : emptyCard('No discrepancies', 'All records are verified.'));
@@ -290,7 +300,7 @@
     },
 
     async reports() {
-      const records = await fetchRecords(100);
+      const records = await fetchRecords(500);
       window.__records = records;
       return title('Reports', 'Export current records for reporting and downstream integration.') +
         `<article class="card"><p>${records.length} record(s) ready to export.</p>
@@ -300,7 +310,7 @@
     },
 
     async map() {
-      const records = await fetchRecords(100);
+      const records = await fetchRecords(500);
       const located = records.filter((r) => r.latitude != null && r.longitude != null);
       window.__located = located;
       return title('Land Map', 'Records with coordinates, plotted on the map. Coordinates are set during officer review.') +
@@ -403,7 +413,8 @@
   window.changePage = (delta) => {
     window.__page = (window.__page || 1) + delta;
     renderRecordPage();
-    document.querySelector('.toolbar-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const toolbar = document.querySelector('.toolbar-card');
+    if (toolbar) window.scrollTo({ top: toolbar.offsetTop - 76, behavior: 'smooth' });
   };
 
   window.exportRecords = (format) => {
