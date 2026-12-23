@@ -452,3 +452,54 @@ button{padding:10px 16px;border-radius:9px;font-size:14px}
 .metric p{font-size:11.5px;color:#93a3b5}
 .table tbody tr:hover td{background:rgba(245,158,11,.035)!important}
 .record-tools input[type="search"]{padding:0 16px}
+
+/* ============================================================
+   Teal Slate palette + Parcel Check logo (replaces golden).
+   Accent: teal #2dd4bf / deep #0f766e on near-black slate.
+   Amber remains only as the semantic "needs review" warning.
+   ============================================================ */
+body{background:radial-gradient(900px 460px at 90% -5%,rgba(45,212,191,.09),transparent 55%),
+  radial-gradient(800px 420px at 0% 110%,rgba(20,184,166,.07),transparent 55%),#0c1216}
+/* Logo tiles */
+.rail-logo{background:linear-gradient(145deg,#0f766e,#2dd4bf);color:#06231f;
+  box-shadow:0 10px 22px rgba(45,212,191,.28)}
+.rail-logo svg{width:27px;height:27px}
+.product-logo{background:linear-gradient(145deg,#0f766e,#2dd4bf);color:#06231f;
+  box-shadow:0 12px 24px rgba(45,212,191,.3)}
+.product-logo svg{width:27px;height:27px}
+.mark{background:linear-gradient(145deg,#0f766e,#2dd4bf);color:#06231f;box-shadow:none}
+/* Navigation + headings */
+aside.rail .nav-link.active{background:linear-gradient(160deg,rgba(15,118,110,.4),rgba(15,118,110,.16));
+  color:#2dd4bf;box-shadow:inset 0 0 0 1px rgba(45,212,191,.45),0 10px 20px rgba(0,0,0,.35)}
+.crumb{color:#2dd4bf}
+a{color:#2dd4bf}
+/* Buttons + actions */
+.primary{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#ecfdf9;
+  box-shadow:0 8px 20px rgba(20,184,166,.26)}
+.primary:hover{box-shadow:0 12px 26px rgba(20,184,166,.34)}
+.login-panel .primary{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#ecfdf9}
+.row-action{color:#2dd4bf!important}
+.row-action:hover{background:rgba(45,212,191,.12)!important;color:#5eead4!important}
+/* Inputs + focus */
+input:focus,select:focus,textarea:focus{border-color:#14b8a6;
+  box-shadow:0 0 0 3px rgba(20,184,166,.2)}
+.record-tools input[type="search"]:focus,.record-tools select:focus{
+  border-color:#14b8a6;box-shadow:0 0 0 3px rgba(20,184,166,.2)}
+/* Table + cards */
+.table tbody tr:hover td{background:rgba(45,212,191,.04)!important}
+.cards .metric:first-child:before{background:linear-gradient(90deg,#0f766e,#2dd4bf)}
+/* Upload + bars + toast */
+.card .dropzone{border:2px dashed rgba(45,212,191,.4);
+  background:linear-gradient(180deg,#0d1714,#0c1216);color:#b7d8d2}
+.card .dropzone:hover,.card .dropzone.dragover{border-color:#2dd4bf;background:#0f1d1a;
+  box-shadow:0 14px 30px rgba(20,184,166,.14)}
+.dropzone{border-color:rgba(45,212,191,.4);color:#b7d8d2}
+.bar i,.content .bar i{background:linear-gradient(90deg,#0f766e,#2dd4bf)}
+.toast{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#ecfdf9}
+/* Landing */
+.sih{color:#2dd4bf}
+.login-panel .eyebrow{color:#2dd4bf}
+.login-page{background:radial-gradient(1000px 560px at 12% 8%,rgba(20,184,166,.32),transparent 55%),
+  radial-gradient(900px 520px at 92% 92%,rgba(45,212,191,.12),transparent 50%),
+  linear-gradient(125deg,#07131a 0%,#0a2230 48%,#0c3a3f 100%)}
+::selection{background:rgba(45,212,191,.35)}
