@@ -573,6 +573,14 @@
     document.head.appendChild(script);
   }
 
+  // Vercel Web Analytics (visitor counts, pages, referrers; no cookies).
+  // Requires Analytics enabled once in the Vercel project dashboard.
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  const vaScript = document.createElement('script');
+  vaScript.defer = true;
+  vaScript.src = '/_vercel/insights/script.js';
+  document.head.appendChild(vaScript);
+
   const favicon = document.createElement('link');
   favicon.rel = 'icon';
   favicon.type = 'image/svg+xml';
