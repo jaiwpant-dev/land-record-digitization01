@@ -66,27 +66,51 @@
     return `<article class="card"><h2>${esc(heading)}</h2><p>${esc(message)}</p></article>`;
   }
 
+  function confidenceCell(value) {
+    if (value == null) return '<span class="muted-cell">—</span>';
+    const pct = Math.max(0, Math.min(100, Number(value) || 0));
+    const tone = pct >= 80 ? 'conf-high' : pct >= 60 ? 'conf-mid' : 'conf-low';
+    return `<div class="conf"><span class="conf-bar"><i class="${tone}" style="width:${pct.toFixed(1)}%"></i></span>` +
+      `<span class="conf-value">${pct.toFixed(1)}%</span></div>`;
+  }
+
   function recordRows(records) {
     if (!records.length) {
-      return '<tr><td colspan="7">No records yet. Upload your first document to get started.</td></tr>';
+      return '<tr><td colspan="8" class="empty-row">No records match. Try a different search or status filter.</td></tr>';
     }
     return records.map((r) => `<tr>
-      <td><b>${esc((r.id || '').slice(0, 8))}</b></td>
-      <td>${esc(r.owner_name || '—')}</td>
+      <td class="rec-id">${esc((r.id || '').slice(0, 8))}</td>
+      <td class="rec-owner">${esc(r.owner_name || '—')}</td>
       <td>${esc(r.village || '—')}</td>
-      <td>${esc(r.khasra_number || '—')}</td>
-      <td>${r.area != null ? esc(r.area) + ' ' + esc(r.area_unit || '') : '—'}</td>
+      <td class="rec-mono">${esc(r.khasra_number || '—')}</td>
+      <td class="num">${r.area != null ? esc(Number(r.area).toFixed(2)) + ' ' + esc(r.area_unit || '') : '—'}</td>
       <td>${statusBadge(r.status)}</td>
-      <td>${r.overall_confidence != null ? esc(r.overall_confidence) + '%' : '—'}</td>
-      <td><button onclick="go('ocr.html?id=${esc(r.id)}')">Review</button></td>
+      <td>${confidenceCell(r.overall_confidence)}</td>
+      <td class="num"><button class="row-action" onclick="go('ocr.html?id=${esc(r.id)}')">Review →</button></td>
     </tr>`).join('');
   }
 
-  function recordsTable(records) {
+  function recordsTable(records, paginate = false) {
+    const rows = paginate ? records.slice(0, PAGE_SIZE) : records;
     return `<article class="card table"><table><thead><tr>
-      <th>ID</th><th>OWNER</th><th>VILLAGE</th><th>KHASRA</th><th>AREA</th>
-      <th>STATUS</th><th>CONFIDENCE</th><th>ACTION</th></tr></thead>
-      <tbody id="rows">${recordRows(records)}</tbody></table></article>`;
+      <th>ID</th><th>OWNER</th><th>VILLAGE</th><th>KHASRA</th><th class="num">AREA</th>
+      <th>STATUS</th><th>CONFIDENCE</th><th class="num">ACTION</th></tr></thead>
+      <tbody id="rows">${recordRows(rows)}</tbody></table>` +
+      (paginate ? `<div class="pager" id="pager">${pagerHtml(records.length, 1)}</div>` : '') +
+      `</article>`;
+  }
+
+  const PAGE_SIZE = 25;
+
+  function pagerHtml(total, page) {
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+    const to = Math.min(total, page * PAGE_SIZE);
+    return `<span class="pager-count">Showing ${from}–${to} of ${total} records</span>` +
+      `<span class="pager-controls">` +
+      `<button class="pager-btn" onclick="changePage(-1)" ${page <= 1 ? 'disabled' : ''}>← Prev</button>` +
+      `<span class="pager-page">Page ${page} of ${pages}</span>` +
+      `<button class="pager-btn" onclick="changePage(1)" ${page >= pages ? 'disabled' : ''}>Next →</button></span>`;
   }
 
   async function fetchRecords(limit = 100) {
@@ -104,19 +128,19 @@
       ]);
       const by = stats?.by_status || {};
       const cards = [
-        ['Total records', stats?.total_records ?? 0],
-        ['Verified', by.complete || 0],
-        ['Needs review', by.needs_review || 0],
-        ['Failed', by.failed || 0],
-        ['Avg confidence', stats?.average_confidence != null ? stats.average_confidence + '%' : '—'],
-        ['Duplicates flagged', stats?.duplicates_flagged ?? 0],
-        ['Officer reviewed', stats?.reviewed_records ?? 0],
+        ['Total records', stats?.total_records ?? 0, ''],
+        ['Verified', by.complete || 0, 'metric-good'],
+        ['Needs review', by.needs_review || 0, (by.needs_review || 0) > 0 ? 'metric-warn' : ''],
+        ['Failed', by.failed || 0, (by.failed || 0) > 0 ? 'metric-bad' : ''],
+        ['Avg confidence', stats?.average_confidence != null ? Number(stats.average_confidence).toFixed(1) + '%' : '—', ''],
+        ['Duplicates flagged', stats?.duplicates_flagged ?? 0, ''],
+        ['Officer reviewed', stats?.reviewed_records ?? 0, ''],
       ];
       return title('Land Record Dashboard', 'Live figures from the digitization pipeline.',
           `<button class="primary" onclick="go('upload.html')">Upload record</button>`) +
-        `<section class="cards">${cards.map(([label, value]) =>
-          `<article class="metric"><b>${esc(value)}</b><p>${esc(label)}</p></article>`).join('')}</section>` +
-        `<h2>Recent records</h2>` + recordsTable(records);
+        `<section class="cards">${cards.map(([label, value, cls]) =>
+          `<article class="metric ${cls}"><b>${esc(value)}</b><p>${esc(label)}</p></article>`).join('')}</section>` +
+        `<h2 class="section-heading">Recent records</h2>` + recordsTable(records);
     },
 
     upload() {
@@ -146,15 +170,19 @@
     async records() {
       const records = await fetchRecords(100);
       window.__records = records;
+      window.__filtered = records;
+      window.__page = 1;
       return title('Land Records', 'All digitized records stored in the system.') +
-        `<article class="card"><div class="record-tools">
-          <input id="search" placeholder="Search by owner, khasra, village or record ID" oninput="filterRecords()">
+        `<article class="card toolbar-card"><div class="record-tools">
+          <input id="search" type="search" placeholder="Search by owner, khasra, village or record ID" oninput="filterRecords()">
           <select id="statusFilter" onchange="filterRecords()">
             <option value="">All statuses</option>
             <option value="complete">Verified</option>
             <option value="needs_review">Needs review</option>
             <option value="failed">Failed</option>
-          </select></div></article>` + recordsTable(records);
+          </select>
+          <span class="record-count" id="recordCount">${records.length} records</span>
+          </div></article>` + recordsTable(records, true);
     },
 
     async ocr() {
@@ -311,13 +339,13 @@
     ['dashboard', 'Dashboard', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>'],
     ['upload', 'Upload', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'],
     ['records', 'Records', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'],
-    ['validation', 'Review Queue', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>'],
-    ['discrepancies', 'Discrepancies', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4m0 3v.5"/></svg>'],
+    ['validation', 'Review', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>'],
+    ['discrepancies', 'Issues', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4m0 3v.5"/></svg>'],
     ['analytics', 'Analytics', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>'],
     ['map', 'Map', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg>'],
     ['reports', 'Reports', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6m-6 4h6"/></svg>'],
     ['history', 'History', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4 4v5l3 2"/></svg>'],
-    ['notifications', 'Notifications', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Zm4 10a2 2 0 0 0 4 0"/></svg>'],
+    ['notifications', 'Alerts', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Zm4 10a2 2 0 0 0 4 0"/></svg>'],
     ['users', 'Users', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 5a3.5 3.5 0 0 1 0 6.6M18.5 15.3c1.6.8 2.7 2.4 3 4.7"/></svg>'],
     ['settings', 'Settings', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/></svg>'],
   ];
@@ -326,7 +354,7 @@
     document.body.innerHTML = `
       <header><div class="brand"><div class="mark">LR<span>AI</span></div>
         <div><b>LandRecord AI</b><small>Intelligent Land Record Digitization &amp; Validation</small></div></div>
-        <div class="top-actions"><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button></div>
+        <div class="top-actions"><span class="live-pill"><i></i>Live demo · Read-only</span><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button></div>
       </header>
       <aside class="rail"><a class="rail-logo" href="dashboard.html" title="LandRecord AI">LR</a>${NAV.map(([key, label, icon]) =>
         `<a class="nav-link ${key === page ? 'active' : ''}" href="${key}.html" title="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join('')}
@@ -345,13 +373,37 @@
     setTimeout(() => { el.hidden = true; }, 2800);
   };
 
+  function renderRecordPage() {
+    const filtered = window.__filtered || [];
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    window.__page = Math.min(Math.max(1, window.__page || 1), pages);
+    const start = (window.__page - 1) * PAGE_SIZE;
+    document.getElementById('rows').innerHTML =
+      recordRows(filtered.slice(start, start + PAGE_SIZE));
+    const pager = document.getElementById('pager');
+    if (pager) pager.innerHTML = pagerHtml(filtered.length, window.__page);
+    const count = document.getElementById('recordCount');
+    if (count) {
+      count.textContent = filtered.length === (window.__records || []).length
+        ? `${filtered.length} records`
+        : `${filtered.length} of ${(window.__records || []).length} records`;
+    }
+  }
+
   window.filterRecords = () => {
     const query = document.getElementById('search').value.toLowerCase();
     const status = document.getElementById('statusFilter').value;
-    const filtered = (window.__records || []).filter((r) =>
+    window.__filtered = (window.__records || []).filter((r) =>
       (!status || r.status === status) &&
       JSON.stringify(r).toLowerCase().includes(query));
-    document.getElementById('rows').innerHTML = recordRows(filtered);
+    window.__page = 1;
+    renderRecordPage();
+  };
+
+  window.changePage = (delta) => {
+    window.__page = (window.__page || 1) + delta;
+    renderRecordPage();
+    document.querySelector('.toolbar-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   window.exportRecords = (format) => {
