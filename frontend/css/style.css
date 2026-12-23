@@ -444,3 +444,11 @@ button{padding:10px 16px;border-radius:9px;font-size:14px}
 .content .raw-text{background:#0d1218;border:1px solid #26313d;color:#c4d2e0}
 .content .bar{background:#232c36}
 .content .bar i{background:linear-gradient(90deg,#d97706,#fbbf24)}
+
+/* v3 follow-up: kill rainbow KPI lines (nth-child rules outranked
+   the plain .metric:before), softer hover, roomier search text. */
+.cards .metric:nth-child(n):before{background:#2c3846}
+.cards .metric:first-child:before{background:linear-gradient(90deg,#d97706,#f59e0b)}
+.metric p{font-size:11.5px;color:#93a3b5}
+.table tbody tr:hover td{background:rgba(245,158,11,.035)!important}
+.record-tools input[type="search"]{padding:0 16px}
