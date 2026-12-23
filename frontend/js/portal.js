@@ -366,7 +366,7 @@
         <div><b>LandRecord AI</b><small>Intelligent Land Record Digitization &amp; Validation</small></div></div>
         <div class="top-actions"><span class="live-pill"><i></i>Live demo · Read-only</span><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button></div>
       </header>
-      <aside class="rail"><a class="rail-logo" href="dashboard.html" title="LandRecord AI">LR</a>${NAV.map(([key, label, icon]) =>
+      <aside class="rail"><a class="rail-logo" href="dashboard.html" title="LandRecord AI" aria-label="LandRecord AI home"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 15 L29 9 L39 19 L33 38 L15 39 L9 27 Z"/><path d="M17.5 25.5 l4.5 4.5 l8.5 -10.5"/></svg></a>${NAV.map(([key, label, icon]) =>
         `<a class="nav-link ${key === page ? 'active' : ''}" href="${key}.html" title="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join('')}
       </aside>
       <main class="content">${content}</main>
@@ -572,6 +572,17 @@
     script.onerror = () => { el.innerHTML = '<p>Map library could not be loaded. Record coordinates remain saved.</p>'; };
     document.head.appendChild(script);
   }
+
+  const favicon = document.createElement('link');
+  favicon.rel = 'icon';
+  favicon.type = 'image/svg+xml';
+  favicon.href = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">' +
+    '<rect width="48" height="48" rx="11" fill="#14b8a6"/>' +
+    '<g fill="none" stroke="#06231f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M11 15 L29 9 L39 19 L33 38 L15 39 L9 27 Z"/>' +
+    '<path d="M17.5 25.5 l4.5 4.5 l8.5 -10.5"/></g></svg>');
+  document.head.appendChild(favicon);
 
   const style = document.createElement('style');
   style.textContent = `
