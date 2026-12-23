@@ -308,11 +308,18 @@
   /* ------------------------------ shell ------------------------------ */
 
   const NAV = [
-    ['dashboard', 'Dashboard'], ['upload', 'Upload'], ['records', 'Records'],
-    ['validation', 'Review Queue'], ['discrepancies', 'Discrepancies'],
-    ['analytics', 'Analytics'], ['map', 'Map'], ['reports', 'Reports'],
-    ['history', 'History'], ['notifications', 'Notifications'],
-    ['users', 'Users'], ['settings', 'Settings'],
+    ['dashboard', 'Dashboard', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>'],
+    ['upload', 'Upload', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'],
+    ['records', 'Records', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'],
+    ['validation', 'Review Queue', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>'],
+    ['discrepancies', 'Discrepancies', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4m0 3v.5"/></svg>'],
+    ['analytics', 'Analytics', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>'],
+    ['map', 'Map', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg>'],
+    ['reports', 'Reports', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6m-6 4h6"/></svg>'],
+    ['history', 'History', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4 4v5l3 2"/></svg>'],
+    ['notifications', 'Notifications', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Zm4 10a2 2 0 0 0 4 0"/></svg>'],
+    ['users', 'Users', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 5a3.5 3.5 0 0 1 0 6.6M18.5 15.3c1.6.8 2.7 2.4 3 4.7"/></svg>'],
+    ['settings', 'Settings', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/></svg>'],
   ];
 
   function shell(page, content) {
@@ -321,8 +328,8 @@
         <div><b>LandRecord AI</b><small>Intelligent Land Record Digitization &amp; Validation</small></div></div>
         <div class="top-actions"><button class="hamburger" onclick="document.querySelector('aside').classList.toggle('open')">Menu</button></div>
       </header>
-      <aside>${NAV.map(([key, label]) =>
-        `<a class="nav-link ${key === page ? 'active' : ''}" href="${key}.html">${label}</a>`).join('')}
+      <aside class="rail"><a class="rail-logo" href="dashboard.html" title="LandRecord AI">LR</a>${NAV.map(([key, label, icon]) =>
+        `<a class="nav-link ${key === page ? 'active' : ''}" href="${key}.html" title="${label}" aria-label="${label}">${icon}<span>${label}</span></a>`).join('')}
       </aside>
       <main class="content">${content}</main>
       <div class="toast" hidden></div>`;
